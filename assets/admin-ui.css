@@ -617,6 +617,12 @@
     border-color: #b32d2e;
     color: #fff;
 }
+.gamb-state-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: none !important;
+}
 .gamb-process .gamb-process-stop:hover:not(:disabled) { background: #8a2424; border-color: #8a2424; color: #fff; }
 .gamb-process .gamb-process-stop:disabled { opacity: .6; }
 #gamb-toast[data-state=paused],
@@ -725,7 +731,7 @@
     padding: 0;
     border: 0;
     border-radius: 100% !important;
-    color: #3346a3;
+    color: #0a0b14;
     background: var(--wp-editor-canvas-background);
     font: 600 11px / 1 Georgia, serif;
     vertical-align: 7px;

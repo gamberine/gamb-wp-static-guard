@@ -7,7 +7,7 @@ monitor 3.3.2. Habilite o recurso e informe IPs exatos. Novas instalações mant
 monitor desabilitado, sem IPs e sem proxies previamente autorizados. Nenhum IP de
 uma instituição integra os padrões do pacote.
 
-O endpoint principal é `/wp-json/gamb-wp-static-guard/v1/wordpress-version`.
+O endpoint principal é `/monitor-version`, relativo ao domínio e subdiretório da instalação. A rota é atendida antes da consulta da página, sem flush de permalinks. O servidor precisa encaminhar esse caminho ao WordPress. A rota REST `/wp-json/gamb-wp-static-guard/v1/wordpress-version` continua compatível. O painel administrativo mostra separadamente o IP da conexão e o IP avaliado. Em acesso público, cadastre o IP público de saída autorizado; IPs privados só valem se chegarem assim ao servidor.
 Também são disponibilizados `/wp-json/monitor-versao-wp` e
 `/wp-json/monitor-versao-wp/check` quando o monitor está habilitado. Sem links
 permanentes, utilize `?rest_route=/gamb-wp-static-guard/v1/wordpress-version`.

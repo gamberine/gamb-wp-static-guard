@@ -16,6 +16,31 @@ final class Gamb_Static_Auditor {
     private static int $expected = 0;
     private static string $context = 'export_stage';
 
+    public static function guidance(string $code, string $stage): array {
+        $where=$stage==='origin'?'HTML recebido da origem, antes do tratamento':($stage==='final'?'HTML final, após o tratamento':'Etapa não registrada; execute novamente a verificação');
+        $cause='Origem ainda não determinada. Compare a página original com o HTML final para separar site, tema, outros plugins e processamento do Static Guard.';
+        $fix='Abra o documento indicado, execute Auditar a origem e confira o mesmo controle no HTML final. Se só ocorrer após o tratamento, encaminhe o relatório ao suporte do Static Guard.';
+        if (in_array($code,array('runtime_error','system_path'),true)) {
+            $cause=$stage==='origin'?'Erro ou informação interna já presente na resposta do site. O HTML isolado não identifica com segurança o componente responsável.':'Erro ou informação interna no HTML final. Compare com a origem antes de atribuir a falha ao site ou ao Static Guard.';
+            $fix='Abra a página indicada na origem e consulte o log PHP no mesmo horário. O arquivo e a linha do log permitem identificar tema, plugin ou servidor. Corrija o componente apontado e repita a auditoria; se a origem estiver limpa, investigue o Static Guard.';
+        } elseif (in_array($code,array('native_class','native_style','native_css_variables','speculation_rules','source_annotation','unresolved_cms_reference'),true)) {
+            $cause='O resultado contém conteúdo que o tratamento do Static Guard deveria remover ou resolver. Pode haver falha do nosso plugin, configuração de preservação ou conteúdo inserido por outro componente; a causa precisa ser confirmada.';
+            $fix='No documento indicado, localize o tipo de conteúdo descrito neste controle. Confira GUARD > Controles de exposição e Regras da auditoria. Repita a exportação e compare origem e resultado. Se persistir com a configuração correta, encaminhe este relatório como possível defeito do Static Guard; não desative o bloqueio para publicar.';
+        } elseif (in_array($code,array('capture_failed','revalidation_failed'),true)) {
+            $where='Consulta HTTP da página indicada';
+            $cause='A consulta não terminou corretamente. Pode ser indisponibilidade do site, bloqueio do servidor, autenticação ou conflito com plugin. Não há evidência suficiente para escolher uma causa.';
+            $fix='Execute Verificar instalação. Abra a página original e confira o código HTTP e os logs da hospedagem: 401/403 indicam restrição de acesso, 404 exige conferir URL e permalinks, 5xx exige consultar o log PHP/servidor. Se o navegador abre e a captura falha, confira firewall, proxy e bloqueio de consultas internas com a hospedagem.';
+        } elseif ($code==='export_processing_failed') {
+            $where='Processamento da exportação no Static Guard';
+            $cause='Falha durante a execução do nosso plugin. O relatório não determina se houve defeito interno, limite do servidor ou conflito.';
+            $fix='Consulte Arquivos e atividades e o log PHP no horário da operação. Confira limites de memória, tempo e permissões da pasta. Se os recursos estiverem corretos, encaminhe versão, etapa e relatório ao suporte do Static Guard para correção.';
+        } elseif (in_array($code,array('unprocessed_code','unresolved_shortcode','development_fallback','home_document_structure','accidental_home_404','sensitive_identifier'),true)) {
+            $cause=$stage==='origin'?'Conteúdo ou estrutura inválida já na resposta do site. Tema e plugins que produzem a página precisam ser conferidos.':'Conteúdo ou estrutura inválida no resultado. Compare com a origem para confirmar se surgiu no tratamento do Static Guard.';
+            $fix=self::catalog()[$code][2].' Abra o documento indicado, confira o template do tema e o plugin que gera esse conteúdo. Compare a origem com o resultado; se o problema surgir somente no resultado, investigue o Static Guard.';
+        }
+        return array('stage'=>$stage,'where'=>$where,'probable_cause'=>$cause,'how_to_fix'=>$fix);
+    }
+
     public static function begin(string $scope = 'processing', int $expected = 0): void { self::$findings = array(); self::$documents = 0; self::$records=array(); self::$controls=array(); self::$scope=$scope; self::$expected=$expected; self::$context=$scope==='origin'?'origin':'export_stage'; }
     public static function catalog(): array {
         return array(
@@ -93,7 +118,7 @@ final class Gamb_Static_Auditor {
         if (!$codes) { if ($final) { self::$documents++; } return; }
         foreach ($codes as $code) {
             if (count(self::$findings) >= 100) { break; }
-            self::$findings[] = array('severity' => 'CRITICAL', 'code' => $code, 'source' => self::safe_source($source));
+            self::$findings[] = array('severity' => 'CRITICAL', 'code' => $code, 'source' => self::safe_source($source),'stage'=>$final?'final':'origin');
         }
         self::save(false);
         throw new \RuntimeException('CRITICAL: publicação bloqueada pelo auditor (' . implode(', ', $codes) . '). O destino foi preservado.');
@@ -108,7 +133,7 @@ final class Gamb_Static_Auditor {
     public static function save(bool $success): array {
         $catalog=self::catalog(); $checks=array();
         foreach (self::$controls as $code=>$counts) { $info=$catalog[$code]??array($code,'Controle registrado.','Revise a origem.'); $checks[]=array('code'=>$code,'label'=>$info[0],'description'=>$info[1],'how_to_fix'=>$info[2],'checked'=>$counts['checked'],'failed'=>$counts['failed'],'status'=>$counts['failed']?'error':'ok'); }
-        $findings=array_map(static function($finding)use($catalog){$info=$catalog[$finding['code']]??array($finding['code'],'Impedimento no processamento.','Consulte o registro.');return array_merge($finding,array('label'=>$info[0],'description'=>$info[1],'how_to_fix'=>$info[2]));},self::$findings);
+        $findings=array_map(static function($finding)use($catalog){$info=$catalog[$finding['code']]??array($finding['code'],'Impedimento no processamento.','Consulte o registro.');return array_merge($finding,array('label'=>$info[0],'description'=>$info[1]),self::guidance($finding['code'],$finding['stage']??'unknown'));},self::$findings);
         $report = array('version' => GAMB_STATIC_WP_VERSION, 'checked_at' => gmdate('c'), 'scope'=>self::$scope,'context'=>self::$context,'success' => $success, 'documents' => self::$documents,'expected_documents'=>self::$expected,'checks'=>$checks,'records'=>self::$records,'findings' => $findings,'limitations'=>array('Inspeção do HTML original e/ou final conforme o escopo indicado.','A inspeção interrompe no primeiro impedimento crítico; os demais documentos não são certificados.','O relatório não executa JavaScript, não é um teste de invasão e não certifica a configuração do host.','Carregamento no navegador, headers HTTP, links de terceiros e alterações feitas por CDN/proxy exigem conferência no destino.'));
         update_option(self::REPORT_OPTION, $report, false);
         update_option(self::$scope==='origin'?self::ORIGIN_OPTION:self::PUBLICATION_OPTION,$report,false);

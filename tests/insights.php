@@ -23,6 +23,14 @@ try {
     file_put_contents($folder.'/pagina/index.html','<html>Fatal error: fixture</html>');$failed=false;
     try{Evidence::audit_directory($folder,'delivered');}catch(RuntimeException $e){$failed=true;}
     $report=get_option(Evidence::PUBLICATION_OPTION);expect($failed&&!$report['success']&&!empty($report['findings'][0]['how_to_fix']),'Falha detalhada inclui providência.');
+    $finding=$report['findings'][0];
+    expect($finding['stage']==='final' && str_contains($finding['where'],'após o tratamento'),'Registrar etapa final na auditoria da pasta entregue.');
+    expect(str_contains($finding['probable_cause'],'Compare com a origem') && str_contains($finding['how_to_fix'],'log PHP'),'Erro final orienta comparação e investigação pelo log sem atribuição inventada.');
+    Evidence::begin('publication');
+    try { Evidence::assert_safe('<html><head><title>Teste</title></head><body class="wp-page">Texto</body></html>','pagina/index.html',false,true); } catch (RuntimeException $e) {}
+    $treatment=get_option(Evidence::PUBLICATION_OPTION);
+    expect(!empty($treatment['findings']) && $treatment['findings'][0]['stage']==='final' && str_contains($treatment['findings'][0]['probable_cause'],'nosso plugin'),'Resíduo no tratamento identifica possível falha do Static Guard.');
+    expect(str_contains(Evidence::guidance('capture_failed','unknown')['how_to_fix'],'401/403'),'Captura HTTP diferencia restrições, rota e falha do servidor.');
     expect(!str_contains(json_encode($report),'Fatal error: fixture'),'Não persistir fragmentos de conteúdo potencialmente sensível.');
     file_put_contents($folder.'/.gamb-static-files.json',json_encode(array('index.html','pagina/index.html','../outside.txt','/outside.txt','.htaccess')));
     $options->set('delivery_method','local')->set('local_dir',$folder)->set('last_export_files_count',157);

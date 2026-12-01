@@ -2,6 +2,13 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.5.2 - 2026-11-30
+
+- Monitor com URL dinâmica `/monitor-version`, preservando a autorização por IP e as rotas compatíveis.
+- Painel distingue IP da conexão e IP avaliado, explica IP privado versus público e orienta sobre proxies.
+- Impedimentos mostram documento, etapa, causa provável e correção, incluindo possíveis falhas do Static Guard e responsabilidade não determinada.
+- Manual público atualizado na fonte única, com regressões HTTP e de auditoria.
+
 ## 5.5.1 - 2026-11-26
 
 - Gravação atômica com repetição limitada do estado de compartilhamento no Windows.
