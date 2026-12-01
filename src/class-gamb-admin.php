@@ -401,7 +401,7 @@ class Admin_Controller
         $guard_target = 'diagnostics';
         if ($audit_error) {
             $guard_target = 'publication-audit';
-            $guard = $badge('error', 'Impedimento', 'error', 'A auditoria registrou impedimentos. Consulte Auditoria da publicação.');
+            $guard = $badge('error', 'Impedimento', 'error', 'A auditoria registrou impedimentos. Abra Análises e auditoria > Auditoria da publicação para ver documento, etapa, causa provável e como resolver.');
         } elseif ('error' !== $guard['tone']) {
             if (get_option(Gamb_Static_Auditor::PENDING_OPTION, false) || (!empty($audit['checked_at']) && ($audit['version'] ?? '') !== GAMB_STATIC_WP_VERSION)) {
                 $guard_target = 'publication-audit';
@@ -548,7 +548,7 @@ class Admin_Controller
                         <h2>Dependências externas</h2>
                         <p>Recursos de renderização e serviços externos exigem avaliação de versão, compatibilidade e licença antes da internalização. Links de navegação não são copiados. Nenhum arquivo do tema é alterado por este diagnóstico.</p>
                         <p data-dependency-summary><?php echo esc_html(count($resources['dependencies'] ?? array()) . ' dependência(s); ' . ($resources['external_navigation_count'] ?? 0) . ' link(s) externo(s) de navegação. ' . (! empty($resources['limited']) ? 'Limite de inspeção atingido. ' : '') . ($resources['scope'] ?? '')); ?></p>
-                        <dl class="gamb-stats"><div><dt>Recursos externos encontrados</dt><dd data-dependency-count>—</dd></div><div><dt>Links de navegação</dt><dd data-navigation-count>—</dd></div><div><dt>Estado da inspeção</dt><dd data-dependency-state>—</dd></div></dl>
+                        <dl class="gamb-stats"><div><dt>Recursos externos encontrados</dt><dd data-dependency-count>Não verificado</dd></div><div><dt>Links de navegação</dt><dd data-navigation-count>Não verificado</dd></div><div><dt>Estado da inspeção</dt><dd data-dependency-state>Não verificado</dd></div></dl>
                         <div class="gamb-callout"><strong>Como interpretar</strong><p>Zero recursos encontrados vale apenas para o HTML e CSS inspecionados. Chamadas criadas por JavaScript, serviços, formulários e carregamentos tardios precisam ser conferidos na aba Rede do navegador. Links para outros sites são navegação e permanecem externos.</p></div>
                         <h3>Recursos que participam da renderização</h3>
                         <ul data-dependency-list><?php foreach ((array) ($resources['dependencies'] ?? array()) as $dependency) : ?><li><?php echo esc_html($dependency['kind'] . ': ' . $dependency['url']); ?></li><?php endforeach; ?></ul>
@@ -560,7 +560,7 @@ class Admin_Controller
                         <h2>Destino e endereços</h2>
                         <div class="gamb-callout gamb-project-mode">
                             <div class="gamb-project-row"><div><label class="gamb-field" for="gamb-public-site-mode">Conteúdo na URL principal da instalação</label>
-                            <select id="gamb-public-site-mode" data-opt="public_site_mode"><?php if(($options['public_site_mode']??'')==='wordpress'): ?><option value="wordpress" selected>WordPress legado — migrar para estático</option><?php endif; ?><option value="static" <?php selected($options['public_site_mode']??'static','static'); ?>>Publicação estática na URL principal</option></select></div>
+                            <select id="gamb-public-site-mode" data-opt="public_site_mode"><?php if(($options['public_site_mode']??'')==='wordpress'): ?><option value="wordpress" selected>WordPress legado : migrar para estático</option><?php endif; ?><option value="static" <?php selected($options['public_site_mode']??'static','static'); ?>>Publicação estática na URL principal</option></select></div>
                             <p>Endereço usado neste acesso  <a href="<?php echo esc_url(home_url('/')); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html(home_url('/')); ?></a></p></div>
                             <p data-public-site-status><?php echo esc_html(Publication_View::status()['message']); ?></p>
                             <small>A publicação estática na URL principal exige entrega local e uma exportação completa. Use o acesso privado abaixo para conferir o WordPress original.</small>
@@ -570,8 +570,8 @@ class Admin_Controller
                             <button type="button" class="button" data-use-project-url data-project-url="<?php echo esc_url(Origin_Context::canonical()); ?>">Usar URL padrão da instalação</button></div>
                             <p class="gamb-help">Informe onde os arquivos serão servidos. Para publicar na URL principal, use o endereço padrão da instalação. O acesso atual por IP é exibido acima e o destino só muda ao salvar.</p>
                         </fieldset>
-                        <fieldset class="gamb-origin-section"><legend>2. WordPress original — validação privada</legend>
-                            <div class="gamb-original-settings"><button type="button" class="button" role="switch" aria-checked="<?php echo Original_Access::enabled()?'true':'false'; ?>" data-gamb-original-toggle>Ativar URL acesso WP — <span data-gamb-original-state><?php echo Original_Access::enabled()?'Ativado':'Desativado'; ?></span></button><a class="button" data-gamb-original-open href="<?php echo Original_Access::enabled()?esc_url(Original_Access::url()):'#'; ?>" target="_blank" rel="noopener noreferrer" <?php if(!Original_Access::enabled())echo 'hidden'; ?>>Abrir WordPress original ↗</a></div>
+                        <fieldset class="gamb-origin-section"><legend>2. WordPress original : validação privada</legend>
+                            <div class="gamb-original-settings"><button type="button" class="button" role="switch" aria-checked="<?php echo Original_Access::enabled()?'true':'false'; ?>" data-gamb-original-toggle>Ativar URL acesso WP : <span data-gamb-original-state><?php echo Original_Access::enabled()?'Ativado':'Desativado'; ?></span></button><a class="button" data-gamb-original-open href="<?php echo Original_Access::enabled()?esc_url(Original_Access::url()):'#'; ?>" target="_blank" rel="noopener noreferrer" <?php if(!Original_Access::enabled())echo 'hidden'; ?>>Abrir WordPress original ↗</a></div>
                             <p data-gamb-original-message><?php echo esc_html(Original_Access::status()['message']); ?></p><p class="gamb-help">Exige confirmação, permissão administrativa e link da própria sessão. Expira em uma hora. A URL principal permanece estática e o admin mostra um alerta fixo.</p>
                         </fieldset>
                         <h3>3. Entrega e ambiente</h3>
@@ -596,9 +596,9 @@ class Admin_Controller
                         <input type="hidden" data-opt="destination_scheme" value="<?php echo esc_attr($options['destination_scheme']); ?>">
                         <div>
                         <label class="gamb-field" for="gamb-environment">Ambiente do destino</label><select id="gamb-environment" data-opt="destination_environment">
-                            <option value="production" <?php selected($options['destination_environment'], 'production'); ?>>Produção — preservar indexação</option>
-                            <option value="preview" <?php selected($options['destination_environment'], 'preview'); ?>>Preview — noindex, nofollow</option>
-                            <option value="homologation" <?php selected($options['destination_environment'], 'homologation'); ?>>Homologação — noindex, nofollow</option>
+                            <option value="production" <?php selected($options['destination_environment'], 'production'); ?>>Produção : preservar indexação</option>
+                            <option value="preview" <?php selected($options['destination_environment'], 'preview'); ?>>Preview : noindex, nofollow</option>
+                            <option value="homologation" <?php selected($options['destination_environment'], 'homologation'); ?>>Homologação : noindex, nofollow</option>
                         </select>
                         </div>
                         </div>
@@ -651,12 +651,12 @@ class Admin_Controller
                         <p>Disponibiliza a versão em JSON somente para IPs exatos autorizados. Uma lista vazia bloqueia todas as origens. O acesso administrativo não dispensa essa restrição.</p>
                         <?php $this->checkbox('version_monitor_enabled', 'Habilitar o monitor da versão WordPress', $options); ?>
                         <div class="gamb-form-grid">
-                        <div><label class="gamb-field" for="gamb-monitor-ips">IPs autorizados — um IPv4 ou IPv6 por linha</label><textarea class="large-text code" rows="5" id="gamb-monitor-ips" data-opt="version_monitor_allowed_ips"><?php echo esc_textarea(implode("\n", (array)$options['version_monitor_allowed_ips'])); ?></textarea></div>
-                        <div><label class="gamb-field" for="gamb-monitor-proxies">Proxies explicitamente confiáveis — um IP por linha</label><textarea class="large-text code" rows="5" id="gamb-monitor-proxies" data-opt="version_monitor_trusted_proxies"><?php echo esc_textarea(implode("\n", (array)$options['version_monitor_trusted_proxies'])); ?></textarea></div>
+                        <div><label class="gamb-field" for="gamb-monitor-ips">IPs autorizados: um IPv4 ou IPv6 por linha</label><textarea class="large-text code" rows="5" id="gamb-monitor-ips" data-opt="version_monitor_allowed_ips"><?php echo esc_textarea(implode("\n", (array)$options['version_monitor_allowed_ips'])); ?></textarea></div>
+                        <div><label class="gamb-field" for="gamb-monitor-proxies">Proxies explicitamente confiáveis: um IP por linha</label><textarea class="large-text code" rows="5" id="gamb-monitor-proxies" data-opt="version_monitor_trusted_proxies"><?php echo esc_textarea(implode("\n", (array)$options['version_monitor_trusted_proxies'])); ?></textarea></div>
                         </div>
                         <p>Deixe proxies vazios em conexões diretas. X-Forwarded-For só é considerado quando a conexão vem de um proxy informado. Não são aceitos CIDR, curingas, nomes de host ou autorização automática de loopback.</p>
                     <div class="gamb-monitor-query gamb-callout">
-                        <h3>Endereços de consulta</h3>
+                        <h3>Endereço de consulta</h3><p>O endereço usa automaticamente o domínio e o subdiretório desta instalação, terminando em <code>/monitor-version</code>. Em sites públicos, autorize o IP público de saída da sua conexão. Um IP privado como <code>192.168.18.11</code> só funciona se o servidor receber esse mesmo IP. Salve a configuração e use o teste abaixo para conferir o IP avaliado.</p>
                         <?php $monitor = Version_Monitor::status(); ?>
                         <p class="gamb-wrap-anywhere"><a data-monitor-url href="<?php echo esc_url($monitor['url']); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html($monitor['url']); ?></a></p>
                         <details><summary>Rotas de compatibilidade</summary><ul>
@@ -706,7 +706,7 @@ class Admin_Controller
                         <a class="button" data-report-download="defensive">Baixar resultado (JSON)</a>
                         <p data-destination-audit-message role="status" aria-live="polite"></p>
                         <div data-destination-audit-report></div>
-                        <details><summary>Conectores opcionais — somente relatórios existentes</summary>
+                        <details><summary>Conectores opcionais : somente relatórios existentes</summary>
                             <h3>Tenable WAS</h3><p>Associe uma avaliação existente à URL e ao ambiente atualmente salvos. Use uma conta com WAS.SCAN_WAS.READ e Can View, sem permissão de iniciar ou editar avaliações. O plugin não verifica privilégios excedentes da chave.</p>
                             <p>Chaves somente no servidor: constantes ou variáveis de ambiente <code>GAMB_TENABLE_ACCESS_KEY</code> e <code>GAMB_TENABLE_SECRET_KEY</code>. Nenhuma chave é enviada ao navegador ou registrada no relatório.</p>
                             <label class="gamb-setting"><input type="checkbox" data-tenable-enabled> Consultar Tenable durante a auditoria</label>

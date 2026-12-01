@@ -47,7 +47,7 @@ final class Publication_View {
         $relative=substr($path,strlen($prefix));
         if(preg_match('~%(?:2f|5c|00)|\\\\|[\x00-\x1f]~i',$relative))return array('status'=>404,'path'=>'404.html','mime'=>'text/html');
         $relative=rawurldecode($relative);
-        if(preg_match('~^(?:wp-admin|wp-json|wp-login\.php|wp-cron\.php|xmlrpc\.php|wp-signup\.php|wp-activate\.php)(?:/|$)~i',$relative))return null;
+        if(preg_match('~^(?:wp-admin|wp-json|monitor-version|wp-login\.php|wp-cron\.php|xmlrpc\.php|wp-signup\.php|wp-activate\.php)(?:/|$)~i',$relative))return null;
         if(preg_match('~(?:^|/)\.|(?:^|/)\.\.(?:/|$)|[\x00-\x20\\\\]~',$relative))return array('status'=>404,'path'=>'404.html','mime'=>'text/html');
         $relative=(string)preg_replace('~^index\.php(?:/|$)~','',$relative);
         if(preg_match('~(?:^|/)(?:gamb-(?:backups|static-guard-(?:backups|archive))|backups?(?:[-_][^/]*)?)(?:/|$)~i',$relative))return array('status'=>404,'path'=>'404.html','mime'=>'text/html');
@@ -68,7 +68,7 @@ final class Publication_View {
         if(class_exists(Origin_Context::class)&&!Origin_Context::request_home()){self::headers(404,'text/plain');echo 'Endereço indisponível.';exit;}
         $uri=$_SERVER['REQUEST_URI']??'';$homePath=(string)wp_parse_url(home_url('/'),PHP_URL_PATH);
         $relative=substr((string)wp_parse_url($uri,PHP_URL_PATH),strlen(trailingslashit($homePath)));
-        if(preg_match('~^(?:wp-admin|wp-json|wp-login\.php|wp-cron\.php|xmlrpc\.php|wp-signup\.php|wp-activate\.php)(?:/|$)~i',$relative))return;
+        if(preg_match('~^(?:wp-admin|wp-json|monitor-version|wp-login\.php|wp-cron\.php|xmlrpc\.php|wp-signup\.php|wp-activate\.php)(?:/|$)~i',$relative))return;
         $status=self::status();
         if(!$status['ready']){self::headers(503,'text/plain');echo 'Publicação estática aguardando entrega válida. O painel administrativo permanece disponível.';exit;}
         $root=Publication_Destination::validate(Options::instance()->get('local_dir',''));

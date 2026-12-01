@@ -5,6 +5,25 @@ if (!defined('ABSPATH')) { exit; }
 
 /** Monitor 3.3.2 integrado, com IPs exatos, proxies explícitos e respostas sem cache. */
 class Version_Monitor {
+    public static function url(): string {
+        $url=home_url('/monitor-version');
+        return class_exists(Origin_Context::class) ? Origin_Context::map($url) : $url;
+    }
+    public static function matches_path(string $uri): bool {
+        return rtrim((string)parse_url($uri,PHP_URL_PATH),'/')===rtrim((string)parse_url(home_url('/monitor-version'),PHP_URL_PATH),'/');
+    }
+    public static function serve(): void {
+        if (!self::matches_path($_SERVER['REQUEST_URI']??'')) { return; }
+        $access=self::permission();
+        $status=$access===true ? 200 : ($access->get_error_data()['status']??403);
+        if (!in_array($_SERVER['REQUEST_METHOD']??'GET',array('GET','HEAD'),true)) { $status=405; header('Allow: GET, HEAD'); }
+        nocache_headers();
+        header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
+        header('X-Robots-Tag: noindex, nofollow');
+        $data=$status===200 ? array('wordpress_version'=>get_bloginfo('version')) : array('code'=>$status===405?'method_not_allowed':$access->get_error_code(),'message'=>$status===405?'Utilize GET ou HEAD.':$access->get_error_message());
+        if (($_SERVER['REQUEST_METHOD']??'GET')==='HEAD') { status_header($status); header('Content-Type: application/json; charset=UTF-8'); exit; }
+        wp_send_json($data,$status);
+    }
     public static function normalize($ip): string {
         if (!is_string($ip) || !filter_var(trim($ip),FILTER_VALIDATE_IP)) { return ''; }
         $binary=inet_pton(trim($ip));
@@ -41,7 +60,7 @@ class Version_Monitor {
         $options=Options::instance();
         if (!$options->get('version_monitor_enabled',false)) { return new \WP_Error('rest_no_route','Monitor desabilitado.',array('status'=>404)); }
         if (self::allowed($_SERVER['REMOTE_ADDR'] ?? '',$_SERVER['HTTP_X_FORWARDED_FOR'] ?? '',(array)$options->get('version_monitor_allowed_ips',array()),(array)$options->get('version_monitor_trusted_proxies',array()))) { return true; }
-        return new \WP_Error('rest_forbidden_ip','Acesso não autorizado para esta origem.',array('status'=>403));
+        return new \WP_Error('rest_forbidden_ip','IP não autorizado. No painel do plugin, consulte o IP avaliado em Monitor da versão WordPress. Em acesso pela internet, cadastre o IP público da conexão; um IP privado como 192.168.18.11 só vale quando o servidor recebe esse endereço. Se houver proxy, confira os proxies confiáveis com a hospedagem.',array('status'=>403));
     }
     public static function response() { $access=self::permission(); return $access===true ? array('wordpress_version'=>get_bloginfo('version')) : $access; }
     private static function monitored(string $route): bool {
@@ -54,6 +73,8 @@ class Version_Monitor {
         return array('/monitor-versao-wp(?:/check)?/?'=>array($handler,'namespace'=>'monitor-versao-wp'));
     }
     public static function register(): void {
+        // Intercepta antes da consulta e dos redirecionamentos, sem exigir flush de permalinks.
+        add_action('init',array(__CLASS__,'serve'),-10001);
         add_action('rest_api_init',static function() {
             register_rest_route('gamb-wp-static-guard/v1','/wordpress-version',array('methods'=>'GET','permission_callback'=>array(__CLASS__,'permission'),'callback'=>array(__CLASS__,'response')));
             if (Options::instance()->get('version_monitor_enabled',false)) { foreach (self::routes() as $route=>$handlers) { rest_get_server()->register_route($handlers['namespace'],$route,$handlers,true); } }
@@ -80,7 +101,7 @@ class Version_Monitor {
         add_filter('rest_request_after_callbacks',$protect,PHP_INT_MAX,3);
         add_filter('rest_post_dispatch',$protect,PHP_INT_MAX,3);
         add_filter('plugin_row_meta',static function($meta,$file) {
-            if ($file==='gamb-wp-static-guard/gamb-wp-static-guard.php') { $meta[]='<a href="'.esc_url(rest_url('gamb-wp-static-guard/v1/wordpress-version')).'" target="_blank" rel="noopener noreferrer">Monitor da versão WordPress</a>'; }
+            if ($file==='gamb-wp-static-guard/gamb-wp-static-guard.php') { $meta[]='<a href="'.esc_url(self::url()).'" target="_blank" rel="noopener noreferrer">Monitor da versão WordPress</a>'; }
             return $meta;
         },10,2);
     }
@@ -90,6 +111,9 @@ class Version_Monitor {
             $address = rest_url($route);
             return class_exists(Origin_Context::class) ? Origin_Context::map($address) : $address;
         };
-        return array('enabled'=>(bool)$options->get('version_monitor_enabled',false),'url'=>$url('gamb-wp-static-guard/v1/wordpress-version'),'legacy_url'=>$url('monitor-versao-wp'),'check_url'=>$url('monitor-versao-wp/check'),'peer'=>sanitize_text_field($_SERVER['REMOTE_ADDR'] ?? ''),'allowed'=>self::permission()===true,'wordpress_version'=>get_bloginfo('version'));
+        $peer=$_SERVER['REMOTE_ADDR']??'';
+        $resolved=self::resolve($peer,$_SERVER['HTTP_X_FORWARDED_FOR']??'',(array)$options->get('version_monitor_trusted_proxies',array()));
+        $client=$resolved!=='' ? inet_ntop(hex2bin($resolved)) : '';
+        return array('enabled'=>(bool)$options->get('version_monitor_enabled',false),'url'=>self::url(),'legacy_url'=>$url('monitor-versao-wp'),'check_url'=>$url('monitor-versao-wp/check'),'peer'=>sanitize_text_field($peer),'client_ip'=>$client,'allowed'=>self::permission()===true,'wordpress_version'=>get_bloginfo('version'));
     }
 }
