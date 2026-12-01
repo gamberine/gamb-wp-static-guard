@@ -442,7 +442,7 @@ class Admin_Controller
                     <img src="<?php echo esc_url(GAMB_STATIC_WP_URL . '/assets/gamb-wp-static-guard-logo.svg'); ?>" alt="Gamb WP Static Guard" width="420" height="100">
                 </div>
                 <div class="gamb-admin-header-info">
-                    <p>Administração de publicação estática e controles de exposição - Versão <?php echo esc_html(GAMB_STATIC_WP_VERSION); ?></p>
+                    <p>Publicação estática e segurança do site · Versão <?php echo esc_html(GAMB_STATIC_WP_VERSION); ?></p>
                     <a class="button gamb-releases-link" href="https://github.com/gamberine/gamb-wp-static-guard/releases/latest" target="_blank" rel="noopener noreferrer">Releases no GitHub <span aria-hidden="true">↗</span></a>
                 </div>
             </header>

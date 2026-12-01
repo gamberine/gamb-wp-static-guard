@@ -2,6 +2,13 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.5.3 - 2026-12-01
+
+- Preserva os ajustes visuais do usuário no painel e nos controles de acesso privado ao WordPress.
+- Simplifica a frase de apresentação para Publicação estática e segurança do site.
+- Distribui a rota curta do monitor, o diagnóstico do IP avaliado e as orientações detalhadas para impedimentos.
+- Atualiza a referência do manual e da distribuição para 5.5.3.
+
 ## 5.5.2 - 2026-11-30
 
 - Monitor com URL dinâmica `/monitor-version`, preservando a autorização por IP e as rotas compatíveis.
