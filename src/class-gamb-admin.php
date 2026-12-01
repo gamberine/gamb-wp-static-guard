@@ -442,7 +442,7 @@ class Admin_Controller
                     <img src="<?php echo esc_url(GAMB_STATIC_WP_URL . '/assets/gamb-wp-static-guard-logo.svg'); ?>" alt="Gamb WP Static Guard" width="420" height="100">
                 </div>
                 <div class="gamb-admin-header-info">
-                    <p>Administração de publicação estática e controles de exposição - Versão <?php echo esc_html(GAMB_STATIC_WP_VERSION); ?> · Horários: <?php echo esc_html(function_exists('wp_timezone_string')?wp_timezone_string():'UTC'); ?></p>
+                    <p>Administração de publicação estática e controles de exposição - Versão <?php echo esc_html(GAMB_STATIC_WP_VERSION); ?></p>
                     <a class="button gamb-releases-link" href="https://github.com/gamberine/gamb-wp-static-guard/releases/latest" target="_blank" rel="noopener noreferrer">Releases no GitHub <span aria-hidden="true">↗</span></a>
                 </div>
             </header>
@@ -571,7 +571,7 @@ class Admin_Controller
                             <p class="gamb-help">Informe onde os arquivos serão servidos. Para publicar na URL principal, use o endereço padrão da instalação. O acesso atual por IP é exibido acima e o destino só muda ao salvar.</p>
                         </fieldset>
                         <fieldset class="gamb-origin-section"><legend>2. WordPress original : validação privada</legend>
-                            <div class="gamb-original-settings"><button type="button" class="button" role="switch" aria-checked="<?php echo Original_Access::enabled()?'true':'false'; ?>" data-gamb-original-toggle>Ativar URL acesso WP : <span data-gamb-original-state><?php echo Original_Access::enabled()?'Ativado':'Desativado'; ?></span></button><a class="button" data-gamb-original-open href="<?php echo Original_Access::enabled()?esc_url(Original_Access::url()):'#'; ?>" target="_blank" rel="noopener noreferrer" <?php if(!Original_Access::enabled())echo 'hidden'; ?>>Abrir WordPress original ↗</a></div>
+                            <div class="gamb-original-settings"><button type="button" class="button gamb-state-btn" role="switch" aria-checked="<?php echo Original_Access::enabled()?'true':'false'; ?>" data-gamb-original-toggle>Ativar URL acesso WP : <span data-gamb-original-state><?php echo Original_Access::enabled()?'Ativado':'Desativado'; ?></span></button><a class="button" data-gamb-original-open href="<?php echo Original_Access::enabled()?esc_url(Original_Access::url()):'#'; ?>" target="_blank" rel="noopener noreferrer" <?php if(!Original_Access::enabled())echo 'hidden'; ?>>Abrir WordPress original ↗</a></div>
                             <p data-gamb-original-message><?php echo esc_html(Original_Access::status()['message']); ?></p><p class="gamb-help">Exige confirmação, permissão administrativa e link da própria sessão. Expira em uma hora. A URL principal permanece estática e o admin mostra um alerta fixo.</p>
                         </fieldset>
                         <h3>3. Entrega e ambiente</h3>

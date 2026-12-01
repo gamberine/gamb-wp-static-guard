@@ -63,7 +63,7 @@ final class Original_Access {
         $bar->add_node(array('id'=>'gamb-original-open','parent'=>'gamb-original-access','title'=>'Abrir WordPress original (privado)','href'=>$enabled?self::url():'#','meta'=>array('class'=>$enabled?'':'gamb-original-link-disabled','target'=>'_blank','rel'=>'noopener noreferrer')));
     }
     public static function notice(): void {
-        if(current_user_can('manage_options')&&self::enabled())echo '<div class="notice notice-warning gamb-original-notice"><strong>Acesso WP original ATIVADO por até uma hora.</strong> O acesso é privado e exige sua sessão administrativa. Desative após validar os arquivos. <button type="button" class="button" data-gamb-original-toggle>Desativar acesso WP</button></div>';
+        if(current_user_can('manage_options')&&self::enabled())echo '<div class="notice notice-warning gamb-original-notice"><strong>Acesso WP original ATIVADO por até uma hora.</strong> O acesso é privado e exige sua sessão administrativa. Desative após validar os arquivos. <button type="button" class="button gamb-process-stop" data-gamb-original-toggle>Desativar acesso WP</button></div>';
     }
     public static function front_notice(): void { if(self::$current)echo '<aside class="gamb-original-front" role="status"><strong>WORDPRESS ORIGINAL — ACESSO PRIVADO.</strong> Esta visualização não é a publicação estática. <a data-gamb-static-link href="'.esc_url(home_url('/')).'">Voltar ao estático</a></aside>'; }
     public static function assets(): void {
