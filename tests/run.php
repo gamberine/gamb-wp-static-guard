@@ -11,6 +11,7 @@ $GLOBALS['fixture_options'] = array( $legacy_key => $legacy );
 function get_option( $key, $default = false ) { return array_key_exists( $key, $GLOBALS['fixture_options'] ) ? $GLOBALS['fixture_options'][$key] : $default; }
 function add_option( $key, $value, $deprecated = '', $autoload = null ) { if ( array_key_exists( $key, $GLOBALS['fixture_options'] ) ) { return false; } $GLOBALS['fixture_options'][$key] = $value; return true; }
 function update_option( $key, $value ) { $GLOBALS['fixture_options'][$key] = $value; return true; }
+function get_bloginfo( $field ) { return 'fixture'; }
 function wp_load_alloptions() { return $GLOBALS['fixture_options']; }
 function maybe_unserialize( $value ) { return $value; }
 function is_admin() { return false; }
@@ -34,6 +35,7 @@ function get_template_directory() { return get_stylesheet_directory(); }
 function wp_upload_dir() { return array( 'basedir' => WP_CONTENT_DIR . '/uploads', 'baseurl' => home_url( '/wp-content/uploads' ) ); }
 function get_temp_dir() { return trailingslashit( sys_get_temp_dir() ); }
 function wp_mkdir_p( $path ) { return is_dir( $path ) || mkdir( $path, 0777, true ); }
+require dirname( __DIR__ ) . '/src/class-gamb-storage.php';
 require dirname( __DIR__ ) . '/src/class-gamb-options.php';
 require dirname( __DIR__ ) . '/src/class-gamb-publication-destination.php';
 require dirname( __DIR__ ) . '/src/class-gamb-admin-insights.php';
@@ -174,4 +176,5 @@ $GLOBALS['fixture_mail_result'] = false;
 $notify->invoke($instance, 'export', 12);
 expect($GLOBALS['fixture_sent_mail'][1][0] === 'editor@example.test', 'Respeitar endereço de notificação personalizado.');
 expect(str_contains($mail_options->get('archive_status_messages')[0]['message'], 'não conseguiu enviar'), 'Registrar falha de envio.');
+require __DIR__ . '/storage.php';
 echo $checks . " verificações independentes concluídas.\n";

@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Plugin Name: Gamb WP Static Guard
  * Plugin URI: https://github.com/gamberine/gamb-wp-static-guard
  * Description: Exportação estática, publicação local, pesquisa no navegador e controles de exposição para WordPress.
- * Version: 5.5.3
+ * Version: 5.5.4
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Gamb
@@ -18,8 +18,8 @@ declare(strict_types=1);
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 define( 'GAMB_STATIC_WP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GAMB_STATIC_WP_URL', untrailingslashit( plugin_dir_url( __FILE__ ) ) );
-define( 'GAMB_STATIC_WP_VERSION', '5.5.3' );
-foreach ( array( 'options', 'operation-progress', 'publication-status', 'version-monitor', 'dom-parser', 'static-sanitizer', 'static-auditor', 'github-updater', 'frontend-policy', 'guard-suite', 'backup-service', 'publication-destination', 'admin-insights', 'destination-audit', 'audit-connectors', 'origin-context', 'original-access', 'publication-view', 'static-engine', 'installation-checks', 'admin' ) as $module ) {
+define( 'GAMB_STATIC_WP_VERSION', '5.5.4' );
+foreach ( array( 'storage', 'options', 'operation-progress', 'publication-status', 'version-monitor', 'dom-parser', 'static-sanitizer', 'static-auditor', 'github-updater', 'frontend-policy', 'guard-suite', 'backup-service', 'publication-destination', 'admin-insights', 'destination-audit', 'audit-connectors', 'origin-context', 'original-access', 'publication-view', 'static-engine', 'installation-checks', 'admin' ) as $module ) {
     require_once GAMB_STATIC_WP_PATH . 'src/class-gamb-' . $module . '.php';
 }
 function gamb_wp_static_guard_activate() {
@@ -61,18 +61,21 @@ add_action( 'admin_post_gamb_download_backup', static function() {
     if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'Acesso não autorizado.' ); }
     $file = isset( $_GET['file'] ) ? sanitize_file_name( wp_unslash( $_GET['file'] ) ) : '';
     check_admin_referer( 'gamb_download_backup_' . $file );
-    $dir = realpath( \GambWPStaticGuard\Backup_Service::get_backup_dir() );
+    if ( ! preg_match( '/^gamb-(?:db|full)-backup-[A-Za-z0-9-]+\.(?:zip|sql)$/D', $file ) ) { wp_die( 'Pacote não encontrado.', '', array( 'response' => 404 ) ); }
+    try { $dir = realpath( \GambWPStaticGuard\Backup_Service::get_backup_dir() ); }
+    catch ( RuntimeException $error ) { wp_die( 'Armazenamento privado indisponível.', '', array( 'response' => 503 ) ); }
     $path = $dir ? realpath( $dir . DIRECTORY_SEPARATOR . $file ) : false;
-    if ( ! $path || dirname( $path ) !== $dir || ! is_file( $path ) || ! preg_match( '/^gamb-(?:db|full)-backup-.*\.(?:zip|sql)$/', $file ) ) { wp_die( 'Pacote não encontrado.' ); }
+    if ( ! $path || dirname( $path ) !== $dir || ! is_file( $path ) || is_link( $dir . DIRECTORY_SEPARATOR . $file ) ) { wp_die( 'Pacote não encontrado.' ); }
     gamb_wp_static_guard_download( $path, 'application/octet-stream' );
 } );
 add_action( 'admin_post_gamb_download_static_zip', static function() {
     if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'Acesso não autorizado.' ); }
     $file = isset( $_GET['file'] ) ? sanitize_file_name( wp_unslash( $_GET['file'] ) ) : '';
     check_admin_referer( 'gamb_download_static_' . $file );
-    $uploads = wp_upload_dir();
-    $dir = realpath( $uploads['basedir'] );
+    if ( ! preg_match( '/^gamb-static-[A-Za-z0-9-]+\.zip$/D', $file ) ) { wp_die( 'Pacote não encontrado.', '', array( 'response' => 404 ) ); }
+    try { $dir = realpath( \GambWPStaticGuard\Storage::directory( 'packages' ) ); }
+    catch ( RuntimeException $error ) { wp_die( 'Armazenamento privado indisponível.', '', array( 'response' => 503 ) ); }
     $path = $dir ? realpath( $dir . DIRECTORY_SEPARATOR . $file ) : false;
-    if ( ! $path || dirname( $path ) !== $dir || ! is_file( $path ) || ! preg_match( '/^gamb-static-.*\.zip$/', $file ) ) { wp_die( 'Pacote estático não encontrado.' ); }
+    if ( ! $path || dirname( $path ) !== $dir || ! is_file( $path ) || is_link( $dir . DIRECTORY_SEPARATOR . $file ) ) { wp_die( 'Pacote estático não encontrado.' ); }
     gamb_wp_static_guard_download( $path, 'application/zip' );
 } );

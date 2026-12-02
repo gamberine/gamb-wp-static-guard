@@ -6,7 +6,7 @@ $path=parse_url($_SERVER['REQUEST_URI']??'',PHP_URL_PATH)?:'';
 $marker='/avaliacao-temporaria/estatico/';$offset=strpos($path,$marker);
 if($offset!==false&&in_array($_SERVER['REQUEST_METHOD']??'GET',array('GET','HEAD'),true)){
  $prefix=substr($path,0,$offset);$suffix=substr($path,$offset+strlen($marker));
- if(!preg_match('~[\\\\\x00-\x20]|%(?:2e|2f|5c)|(?:^|/)\.{1,2}(?:/|$)~i',$prefix.'/'.$suffix)){
+ if(substr($prefix, 0, 2) !== '//' && substr($prefix.'/'.$suffix, 0, 2) !== '//' && !preg_match('~[\\\\\x00-\x20]|%(?:2e|2f|5c)|(?:^|/)\.{1,2}(?:/|$)~i',$prefix.'/'.$suffix)){
   header('Location: '.$prefix.'/'.$suffix,true,302);exit;
  }
 }

@@ -4,7 +4,7 @@ Tags: static-site, export, security, local-search
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 5.5.3
+Stable tag: 5.5.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -37,6 +37,11 @@ Repositório, documentação e versões:
 https://github.com/gamberine/gamb-wp-static-guard
 
 == Registro de versões ==
+
+= 5.5.4 =
+Armazenamento privado configurável para backups, arquivos de trabalho e ZIPs.
+Escopo de backup SQL restrito ao prefixo da instalação. Ajustes de segurança
+na auditoria, downloads e empacotamento. Manual e apresentação atualizados.
 
 = 5.5.3 =
 * Preserva os ajustes visuais do painel e do acesso privado ao WordPress.

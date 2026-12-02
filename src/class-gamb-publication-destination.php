@@ -28,6 +28,13 @@ final class Publication_Destination {
         foreach (array(WP_CONTENT_DIR,ABSPATH.'wp-admin',ABSPATH.(defined('WPINC')?WPINC:'wp-includes'),ABSPATH.'.codex-artifacts') as $protected) {
             if (str_starts_with($target,strtolower(trailingslashit(wp_normalize_path($protected))))) { return new \WP_Error('unsafe_local','A publicação deve ficar fora das pastas internas do WordPress.'); }
         }
+        if (class_exists(Storage::class) && Storage::configured()) {
+            try {
+                if (Storage::conflicts_with_delivery($resolved)) { return new \WP_Error('unsafe_local', 'O destino público precisa ficar separado do armazenamento privado.'); }
+            } catch (\RuntimeException $error) {
+                // The export checks storage independently. An existing delivery stays available.
+            }
+        }
         if(!$audit_read_only){foreach (array('wp-config.php','wp-load.php','.git','.env') as $marker) { if (file_exists($resolved.'/'.$marker)) { return new \WP_Error('unsafe_local','Esta pasta contém uma aplicação. Selecione uma pasta exclusiva para o site estático.'); } }}
         $exists=!$missing; $writable=is_writable($real);
         if ($create && !$exists) {

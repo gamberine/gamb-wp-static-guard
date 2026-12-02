@@ -1,5 +1,20 @@
 # Registro de validação
 
+## Versão 5.5.4 · 02/12/2026
+
+A revisão defensiva cobriu as fronteiras REST e administrativas, nonces, permissões, sessão, escopo SQL, entradas e saídas HTML, HTTP externo, redirecionamentos, exposição de arquivos, criptografia, atualizações, dependências e empacotamento. A tabela registra os achados com impacto nesta versão.
+
+| Achado e evidência | Severidade / confiança | Ação e validação | Estado |
+| --- | --- | --- | --- |
+| A área de trabalho sob o diretório de mídias respondia por HTTP no ambiente de integração. Em instalações legadas a proteção dos backups depende da configuração do servidor. CWE-552 | Alta / alta para backups, média / alta para a área de trabalho | SAFE_FIX: armazenamento privado e validação de caminhos. Ensaios de recusa de raiz pública, sobreposição e configuração ausente. | Corrigido com armazenamento privado habilitado por instalação. |
+| A ausência de tabelas no primeiro filtro ampliava o escopo da cópia SQL. CWE-200 | Alta / alta | SAFE_FIX: restringir à configuração da instalação e recusar a geração de arquivo vazio. Regressão garante recusa de tabelas alheias. | Corrigido. |
+| A revalidação da origem podia seguir redirecionamentos em uma requisição assinada. CWE-200 | Média / alta | SAFE_FIX: desativar redirecionamentos nesse fluxo, preservando a validação do contexto HTTP. | Corrigido. |
+| O gerador de ZIP da distribuição percorria toda a árvore dos diretórios de execução. CWE-552 | Média / alta | SAFE_FIX: limitar os tipos distribuídos e excluir arquivos ocultos. Conferir a composição e o SHA-256 do ZIP. | Corrigido. |
+| A política atual do atualizador admite um pacote de release sem digest ou o ZIP do código-fonte para instalações antigas. CWE-494 | Média / alta | REVIEW_REQUIRED: planejar adoção obrigatória de pacote e digest com transição para repositórios que usam o modo histórico. As releases oficiais incluem SHA-256. | Dependente da política de distribuição. |
+| O destino HTTP externo e a restauração de backups dependem da configuração e dos dados de cada instalação. | Variável / limitada ao ambiente observado | MANUAL_CRITICAL: validar permissões/aliases no servidor e testar restauração em ambiente separado. | Verificação específica por instalação. |
+
+A revisão da árvore de código não encontrou assinaturas comuns de credenciais privadas. Esta rodada não incluiu varredura autenticada de serviços externos nem analisou o conteúdo real de backups no repositório.
+
 ## Versão 5.2.0 - 23/11/2026
 
 Foram concluídas 208 verificações independentes em PHP 8.3 e 225 com a HTML API do WordPress instalado. As regressões adicionais cobrem ausência de diagnóstico ou auditoria, alertas, impedimentos, relatórios de outra versão, revalidação pendente, auditoria sem documentos e separação dos estilos globais do menu em quatro contextos administrativos. A leitura das badges não altera as opções de diagnóstico.

@@ -16,13 +16,8 @@ class Backup_Service {
 	const RETENTION_LIMIT = 6;
 
 	public static function get_backup_dir() {
-		$uploads = wp_upload_dir();
-		$base    = isset( $uploads["basedir"] ) ? $uploads["basedir"] : ( WP_CONTENT_DIR . "/uploads" );
-		$dir     = trailingslashit( $base ) . self::BACKUP_DIR_NAME;
-
-		if ( ! is_dir( $dir ) ) {
-			@wp_mkdir_p( $dir );
-		}
+		$dir = Storage::directory( 'backups' );
+		if ( Storage::configured() ) { return $dir; }
 
 		$htaccess = trailingslashit( $dir ) . ".htaccess";
 		if ( ! is_file( $htaccess ) ) {
@@ -68,16 +63,22 @@ class Backup_Service {
 		fwrite( $fh, "SET SQL_MODE = \x27NO_AUTO_VALUE_ON_ZERO\x27;\n" );
 		fwrite( $fh, "SET NAMES utf8mb4;\n\n" );
 
-		$tables = $wpdb->get_col( "SHOW TABLES LIKE \x27" . $wpdb->esc_like( $wpdb->prefix ) . "%\x27" );
-		if ( empty( $tables ) ) {
-			$tables = $wpdb->get_col( "SHOW TABLES" );
+		$prefix = (string) $wpdb->prefix;
+		$tables = $prefix === '' ? array() : $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $prefix ) . '%' ) );
+		$tables = array_values( array_filter( (array) $tables, static function ( $table ) use ( $prefix ) {
+			return is_string( $table ) && strpos( $table, $prefix ) === 0;
+		} ) );
+		if ( ! $tables ) {
+			fclose( $fh );
+			@unlink( $sql_file_path );
+			return new \WP_Error( 'backup_scope', 'Nenhuma tabela foi encontrada para o prefixo desta instalação.' );
 		}
 
 		$table_count = 0;
 
 		foreach ( (array) $tables as $table ) {
 			Operation_Progress::phase('backup',1,4,$table_count,count((array)$tables),'Copiando tabelas do banco de dados.');
-			$table = (string) $table;
+			$table = str_replace( '`', '``', $table );
 			if ( "" === $table ) {
 				continue;
 			}
@@ -101,7 +102,7 @@ class Backup_Service {
 						break;
 					}
 					$columns   = array_keys( $rows[0] );
-					$col_sql   = "`" . implode( "`, `", $columns ) . "`";
+					$col_sql   = "`" . implode( "`, `", array_map( static function ( $column ) { return str_replace( '`', '``', $column ); }, $columns ) ) . "`";
 					$val_lines = array();
 					foreach ( $rows as $row ) {
 						$escaped_vals = array();
@@ -111,7 +112,7 @@ class Backup_Service {
 							} elseif ( is_numeric( $val ) && ! is_string( $val ) ) {
 								$escaped_vals[] = $val;
 							} else {
-								$escaped_vals[] = "\x27" . $wpdb->_real_escape( (string) $val ) . "\x27";
+								$escaped_vals[] = "\x27" . $wpdb->remove_placeholder_escape( $wpdb->_real_escape( (string) $val ) ) . "\x27";
 							}
 						}
 						$val_lines[] = "(" . implode( ", ", $escaped_vals ) . ")";
@@ -167,6 +168,8 @@ class Backup_Service {
 			if ( is_wp_error( $retention ) ) { return $retention; }
 			$result['retained_backups'] = count( self::list_backups() );
 			return $result;
+		} catch ( \RuntimeException $error ) {
+			return new \WP_Error( 'backup_storage', $error->getMessage(), array( 'status' => 503 ) );
 		} finally { flock( $lock, LOCK_UN ); fclose( $lock ); }
 	}
 
@@ -371,7 +374,8 @@ class Backup_Service {
 	}
 
 	public static function list_backups() {
-		$backup_dir = self::get_backup_dir();
+		try { $backup_dir = self::get_backup_dir(); }
+		catch ( \RuntimeException $error ) { return array(); }
 		if ( ! is_dir( $backup_dir ) ) {
 			return array();
 		}
@@ -413,7 +417,8 @@ class Backup_Service {
 
 	public static function delete_backup( $filename ) {
 		if ( ! is_string( $filename ) || ! preg_match( '/^gamb-(?:db|full)-backup-[A-Za-z0-9-]+\.(?:zip|sql)$/', $filename ) ) { return false; }
-		$base = realpath( self::get_backup_dir() );
+		try { $base = realpath( self::get_backup_dir() ); }
+		catch ( \RuntimeException $error ) { return false; }
 		$path = $base ? $base . DIRECTORY_SEPARATOR . $filename : '';
 		$real = $path ? realpath( $path ) : false;
 		return $real && dirname( $real ) === $base && ! is_link( $path ) && is_file( $path ) ? unlink( $path ) : false;
@@ -421,8 +426,14 @@ class Backup_Service {
 
 	public static function run_diagnostics() {
 		$opts        = Options::instance();
-		$backup_dir  = self::get_backup_dir();
-		$archive_dir = $opts->get_archive_dir();
+		$storage_error = '';
+		try {
+			$backup_dir = self::get_backup_dir();
+			$archive_dir = $opts->get_archive_dir();
+		} catch ( \RuntimeException $error ) {
+			$backup_dir = $archive_dir = '';
+			$storage_error = $error->getMessage();
+		}
 		$mu_file     = ( defined( "WPMU_PLUGIN_DIR" ) ? WPMU_PLUGIN_DIR : ( WP_CONTENT_DIR . "/mu-plugins" ) ) . "/gamb-static-origin-shield.php";
 
 		return array(
@@ -445,7 +456,7 @@ class Backup_Service {
 				"category" => "1. STATIC - Diretórios",
 				"label"    => "Diretório de Exportação Estática Gravável",
 				"ok"       => is_dir( $archive_dir ) && is_writable( $archive_dir ),
-				"detail"   => $archive_dir,
+				"detail"   => $storage_error ?: $archive_dir,
 			),
 			array(
 				"category" => "2. GUARD - Segurança & Ocultação",
@@ -468,8 +479,8 @@ class Backup_Service {
 			array(
 				"category" => "Backup & Proteção",
 				"label"    => "Diretório Protegido de Backups",
-				"ok"       => is_dir( $backup_dir ) && is_writable( $backup_dir ) && is_file( $backup_dir . "/.htaccess" ),
-				"detail"   => $backup_dir . " (Protegido por .htaccess)",
+				"ok"       => is_dir( $backup_dir ) && is_writable( $backup_dir ) && ( Storage::configured() || is_file( $backup_dir . "/.htaccess" ) ),
+				"detail"   => $storage_error ?: $backup_dir . ( Storage::configured() ? " (Pasta privada)" : " (Proteção local por .htaccess)" ),
 			),
 		);
 	}

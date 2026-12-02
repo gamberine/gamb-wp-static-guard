@@ -17,7 +17,7 @@ A verificação e a criação de pasta compartilham a validação da entrega loc
 
 Fonte empacotada: `assets/docs/manual.html`. Rota pública na origem: `/ajuda/publicacao-estatica/`, relativa à URL do site. Uma conversão completa também entrega `ajuda/publicacao-estatica/index.html`. O documento é independente, sem chamadas a APIs, inventários, caminhos reais ou credenciais. A rota WordPress envia CSP com hashes dos scripts incorporados, `nosniff`, `noindex, nofollow` e política sem referência de origem. A publicação estática depende das regras de headers aceitas pelo host.
 
-O manual detalhado anterior foi preservado em `docs/manual-detalhado.html`; não integra o pacote de execução. A versão simplificada pública acompanha a navegação atual e explica limites de cada função.
+A edição detalhada anterior está no histórico do Git, no caminho `docs/manual-detalhado.html`. A versão simplificada pública acompanha a navegação atual e explica limites de cada função.
 
 ## Validação
 

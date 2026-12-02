@@ -69,3 +69,12 @@ O diagnóstico administrativo inicial consulta até 2 MiB por resposta da origem
 São examinados recursos declarados em HTML, `srcset`, estilos incorporados, `url()` e `@import` de CSS local. Não há execução de JavaScript no servidor: importações e requisições construídas dinamicamente exigem verificação no navegador. Um relatório sem referências identificadas não é uma certificação de funcionamento offline.
 
 Relatórios e parâmetros sensíveis não integram o pacote estático. As consultas administrativas exigem `manage_options` e autenticação WordPress; o painel usa nonce. Credenciais, parâmetros e fragmentos de URLs de terceiros são omitidos dos relatórios persistidos.
+
+## Armazenamento privado do plugin
+
+1. Crie uma pasta exclusiva por instalação fora de todos os diretórios atendidos pela web e conceda acesso somente à conta do PHP e aos operadores responsáveis. Crie nela o arquivo vazio `.gamb-static-guard-storage`. Em hospedagem com `open_basedir`, a pasta também precisa estar autorizada pelo provedor.
+2. Fora de uma execução de backup ou exportação, copie `gamb-static-guard-archive` para `work`, `gamb-backups` para `backups` e os ZIPs `gamb-static-*.zip` gerados para `packages`. Preserve o histórico `.gamb-backup-history.json`. Compare o conteúdo e os hashes antes de ativar a configuração.
+3. Defina `GAMB_STATIC_GUARD_STORAGE_DIR` antes do carregamento do WordPress com o caminho absoluto da pasta dedicada. Exemplo no Laragon: `define( 'GAMB_STATIC_GUARD_STORAGE_DIR', 'D:/laragon/private/gamb-wp-static-guard/instalacao' );`.
+4. Confira diagnóstico, listagem e downloads administrativos, a exportação e a entrega no destino público já configurado. Mova os diretórios legados para uma cópia privada de recuperação após a validação. Para voltar ao layout anterior, restaure as cópias e remova a constante. Recolha também os arquivos criados desde a migração antes de reverter.
+
+Com a constante ausente, o plugin usa os caminhos históricos. Com ela configurada e inválida, a gravação falha sem voltar aos uploads. As pastas privadas nunca devem ser mapeadas por `Alias`, link, junção ou compartilhamento web. O painel não modifica as permissões nem move por conta própria os arquivos existentes.

@@ -2,7 +2,7 @@
 
 ## Versão mantida
 
-A linha 4.x é a referência para novas instalações. As versões 3.0.0 e 3.0.1 são registros históricos e não recebem recomendação de uso.
+A versão 5.5.4 é a referência para novas instalações. Consulte as releases estáveis para obter a versão mantida.
 
 ## Comunicação de vulnerabilidades
 
