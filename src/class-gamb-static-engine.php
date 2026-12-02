@@ -699,37 +699,41 @@ class Static_Engine {
 			return new \WP_Error( 'invalid_delivery', 'Destino indisponível ou método ainda não implementado. Selecione ZIP ou um diretório local gravável.' );
 		}
 		// Gera pacote ZIP para download imediato
-		$uploads  = wp_upload_dir();
-		$base_dir = isset( $uploads["basedir"] ) ? $uploads["basedir"] : ( WP_CONTENT_DIR . "/uploads" );
+		$base_dir = Storage::directory( 'packages' );
 		$zip_name = "gamb-static-" . $scope . "-" . gmdate( "Y-m-d-His" ) . ".zip";
 		$zip_path = trailingslashit( $base_dir ) . $zip_name;
+		if ( file_exists( $zip_path ) || is_link( $zip_path ) ) { return new \WP_Error( 'zip_exists', 'Já existe um pacote com esse nome. Tente novamente.' ); }
 
 		$files = array();
-		$iterator = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $archive_dir, \RecursiveDirectoryIterator::SKIP_DOTS ) );
+		$archive = trailingslashit( wp_normalize_path( $archive_dir ) );
+		$iterator = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $archive_dir, \FilesystemIterator::SKIP_DOTS ) );
 		foreach ( $iterator as $path => $info ) {
 			if ( $info->isFile() && ! $info->isLink() ) { $files[] = wp_normalize_path( $path ); }
 		}
-		if ( class_exists( "\\ZipArchive" ) ) {
+		if ( class_exists( '\ZipArchive' ) ) {
 			$zip = new \ZipArchive();
-			if ( true === $zip->open( $zip_path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE ) ) {
-				$base_len = strlen( rtrim( $archive_dir, "/\\" ) ) + 1;
-				$iterator = new \RecursiveIteratorIterator(
-					new \RecursiveDirectoryIterator( $archive_dir, \RecursiveDirectoryIterator::SKIP_DOTS )
-				);
-				foreach ( $iterator as $path => $info ) {
-					if ( $info->isFile() && ! $info->isLink() ) {
-						$rel = str_replace( "\\", "/", substr( $path, $base_len ) );
-						$zip->addFile( $path, $rel );
-					}
-				}
-				if (method_exists($zip,'registerProgressCallback')) { $zip->registerProgressCallback(0.02,static function($ratio) { Operation_Progress::phase('export',5,6,(int)round($ratio*10000),10000,'Compactando o pacote estático.'); }); }
-				$zip->close();
+			if ( true !== $zip->open( $zip_path, \ZipArchive::CREATE | \ZipArchive::EXCL ) ) {
+				return new \WP_Error( 'zip_failed', 'Não foi possível abrir o ZIP para gravação.' );
+			}
+			$complete = true;
+			foreach ( $files as $path ) {
+				$complete = $zip->addFile( $path, substr( $path, strlen( $archive ) ) ) && $complete;
+			}
+			if ( method_exists( $zip, 'registerProgressCallback' ) ) {
+				$zip->registerProgressCallback( 0.02, static function ( $ratio ) {
+					Operation_Progress::phase( 'export', 5, 6, (int) round( $ratio * 10000 ), 10000, 'Compactando o pacote estático.' );
+				} );
+			}
+			if ( ! $zip->close() || ! $complete ) {
+				if ( is_file( $zip_path ) ) { @unlink( $zip_path ); }
+				return new \WP_Error( 'zip_failed', 'Não foi possível compactar todos os arquivos da publicação.' );
 			}
 		} else {
 			// WordPress ships PclZip; a global PHP extension change is unnecessary.
 			require_once ABSPATH . 'wp-admin/includes/class-pclzip.php';
 			$zip = new \PclZip( $zip_path );
 			if ( 0 === $zip->create( $files, PCLZIP_OPT_REMOVE_PATH, untrailingslashit( wp_normalize_path( $archive_dir ) ) ) ) {
+				if ( is_file( $zip_path ) ) { @unlink( $zip_path ); }
 				return new \WP_Error( 'zip_failed', 'Não foi possível criar o ZIP: ' . $zip->errorInfo( true ) );
 			}
 		}

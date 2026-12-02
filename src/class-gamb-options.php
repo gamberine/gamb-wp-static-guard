@@ -8,7 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Gamb WP Static Guard - Gerenciador Central de Opções e Perfil Padrão Seguro (v5.5.3).
+ * Gamb WP Static Guard - Gerenciador Central de Opções e Perfil Padrão Seguro (v5.5.4).
  *
  * Mantém compatibilidade com a chave 'gamb-wp-static-guard' no wp_options e separa claramente
  * as configurações de 1. STATIC (Conversão & Publicação) e 2. GUARD (Ocultação & Segurança).
@@ -17,7 +17,7 @@ class Options {
 
 	const OPTION_KEY  = 'gamb_wp_static_guard';
 	const VERSION_KEY = 'gamb_wp_static_guard_profile_version';
-	const VERSION     = '5.5.3';
+	const VERSION     = '5.5.4';
 
 	private static $instance = null;
 	private $options = array();
@@ -261,12 +261,6 @@ class Options {
 	}
 
 	public function get_archive_dir() {
-		$uploads = wp_upload_dir();
-		$base    = isset( $uploads['basedir'] ) ? $uploads['basedir'] : ( WP_CONTENT_DIR . '/uploads' );
-		$dir     = trailingslashit( $base ) . 'gamb-static-guard-archive/';
-		if ( ! is_dir( $dir ) ) {
-			@wp_mkdir_p( $dir );
-		}
-		return $dir;
+		return trailingslashit( Storage::directory( 'work' ) );
 	}
 }

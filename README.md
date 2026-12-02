@@ -4,20 +4,20 @@
 
 Extensão para WordPress destinada à geração de sites estáticos, à publicação em diretório local ou arquivo ZIP e à redução da exposição de informações técnicas na saída pública.
 
-**Versão de referência:** 5.5.3. **Licença:** GPL-2.0-or-later. **Manutenção:** [gamberine](https://github.com/gamberine).
+**Versão de referência:** 5.5.4. **Licença:** GPL-2.0-or-later. **Manutenção:** [gamberine](https://github.com/gamberine).
 
 ## Manual de uso
 
 - [Manual interativo no repositório](https://github.com/gamberine/gamb-wp-static-guard/blob/main/assets/docs/manual.html)
-- [Notas e pacotes da versão](https://github.com/gamberine/gamb-wp-static-guard/releases/tag/v5.5.3)
+- [Notas e pacotes da versão](https://github.com/gamberine/gamb-wp-static-guard/releases/tag/v5.5.4)
 
 A fonte oficial do [manual interativo](assets/docs/manual.html) fica neste repositório e acompanha o pacote do plugin. Na instalação, acesse `ajuda/publicacao-estatica/`, relativa à URL principal do site, ou o botão **Manual** do painel.
 
-O manual deve ser atualizado junto de cada alteração de função, campo, menu ou fluxo, conforme `AGENTS.md`. A exportação completa distribui a mesma fonte, com o tratamento de URLs do destino. Para uma publicação estática independente, republicar também atualiza sua cópia do manual. O arquivo `docs/manual-detalhado.html` é uma referência histórica, não uma segunda fonte editorial.
+O manual deve ser atualizado junto de cada alteração de função, campo, menu ou fluxo, conforme `AGENTS.md`. A exportação completa distribui a mesma fonte, com o tratamento de URLs do destino. Para uma publicação estática independente, republicar também atualiza sua cópia do manual. A edição detalhada anterior permanece disponível no histórico do Git.
 
 ## Finalidade e limites
 
-A versão 5 requer PHP 8.1 ou superior. No PHP 8.1 a 8.3, as extensões DOM e mbstring são necessárias para o parser; no PHP 8.4 ou superior, o parser HTML5 nativo é utilizado quando disponível. A validação automatizada inclui PHP 7.4, 8.1, 8.2, 8.3 e 8.4, sem presumir compatibilidade irrestrita com futuras versões. Consulte a [arquitetura de segurança e atualização](docs/SECURITY-ARCHITECTURE.md) antes da migração.
+A versão 5 requer PHP 7.4 ou superior. No PHP 8.1 a 8.3, as extensões DOM e mbstring são necessárias para o parser; no PHP 8.4 ou superior, o parser HTML5 nativo é utilizado quando disponível. A validação automatizada inclui PHP 7.4, 8.1, 8.2, 8.3 e 8.4, sem presumir compatibilidade irrestrita com futuras versões. Consulte a [arquitetura de segurança e atualização](docs/SECURITY-ARCHITECTURE.md) antes da migração.
 
 O componente **Static** consulta páginas públicas, reúne recursos e produz HTML, CSS, JavaScript, documentos e um índice de pesquisa local. O componente **Guard** reescreve caminhos de recursos, aplica controles configuráveis à saída e valida o HTML antes da entrega.
 
@@ -104,6 +104,8 @@ Requisitos declarados: WordPress 6.2 ou superior e PHP 8.1 ou superior. A valida
 php tests/run.php
 python scripts/build.py
 ```
+
+O armazenamento privado opcional mantém a área de trabalho, os backups e os ZIPs fora da raiz pública. Consulte a configuração e a migração em [Portabilidade](docs/PORTABILITY.md).
 
 O script de compilação produz um ZIP instalável e seu resumo SHA-256 em `dist/`. A pasta de distribuição não é versionada. Consulte [Contribuição](CONTRIBUTING.md), [Segurança](SECURITY.md), [Registro de versões](CHANGELOG.md) e [Governança de versões](docs/RELEASES.md).
 

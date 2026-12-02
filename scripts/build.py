@@ -11,7 +11,12 @@ output.mkdir(exist_ok=True)
 package = output / f"gamb-wp-static-guard-{version}.zip"
 paths = [root / name for name in ("gamb-wp-static-guard.php", "index.php", "readme.txt", "LICENSE")]
 for directory in ("src", "assets", "bin"):
-    paths.extend(p for p in (root / directory).rglob("*") if p.is_file())
+    allowed = {"src": {".php"}, "assets": {".css", ".js", ".html", ".svg"}, "bin": {".php", ".ps1"}}
+    paths.extend(
+        p for p in (root / directory).rglob("*")
+        if p.is_file() and p.suffix.lower() in allowed[directory]
+        and all(not part.startswith(".") for part in p.relative_to(root).parts)
+    )
 with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
     for path in sorted(paths):
         if path.is_symlink():

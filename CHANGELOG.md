@@ -2,6 +2,13 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.5.4 — 02/12/2026
+
+- Armazenamento privado configurável para arquivos de trabalho, backups e ZIPs, separado do destino público.
+- Backups SQL limitados ao prefixo do WordPress e auditoria da origem sem redirecionamentos assinados.
+- Validação de nomes e caminhos em downloads, arquivo ZIP produzido a partir de uma única relação de arquivos e exclusão de artefatos da distribuição.
+- Manual oficial e apresentação atualizados. Compatibilidade com WordPress 6.2+ e PHP 7.4+.
+
 ## 5.5.3 - 2026-12-01
 
 - Preserva os ajustes visuais do usuário no painel e nos controles de acesso privado ao WordPress.
