@@ -2,6 +2,16 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.5.5 — 03/12/2026
+
+- Estado do token GitHub em etiqueta, campo compacto e remoção confirmada pelo painel.
+- Número da versão integrado à marca e sincronizado pelo empacotamento.
+- Área administrativa compacta com o botão Salvar configuração visível nas abas editáveis.
+
+- Inventário em uma linha por célula, com rolagem horizontal e foco visível.
+- Removidos os scripts e aliases de compartilhamento temporário; preservados URL canônica, publicação estática e acesso privado administrativo.
+- Publicação de releases por etiquetas, com testes e conferência SHA-256.
+
 ## 5.5.4 — 02/12/2026
 
 - Armazenamento privado configurável para arquivos de trabalho, backups e ZIPs, separado do destino público.

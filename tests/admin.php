@@ -54,3 +54,18 @@ foreach (array('index.php','plugins.php','edit.php','toplevel_page_gamb-wp-stati
     expect(isset($GLOBALS['fixture_styles']['gamb-guard-menu']),'Carregar menu em todas as telas administrativas.');
     expect(isset($GLOBALS['fixture_styles']['gamb-guard-admin'])===$panel && isset($GLOBALS['fixture_scripts']['gamb-guard-admin'])===$panel,'Restringir CSS e JS do painel ao próprio contexto.');
 }
+
+function wp_verify_nonce($nonce, $action) { return $nonce === 'test-rest-nonce' && $action === 'wp_rest'; }
+function rest_ensure_response($data) { return $data; }
+$request = new class {
+    public $nonce = '';
+    public function get_header($header) { return $this->nonce; }
+};
+$updater = \GambWPStaticGuard\Gamb_GitHub_Updater::instance();
+expect($updater->set_token('token-de-teste'), 'Preparar token de teste criptografado.');
+expect(is_wp_error($admin->rest_remove_github_token($request)) && $updater->token() === 'token-de-teste', 'Exigir nonce para remover credencial.');
+$request->nonce = 'test-rest-nonce';
+$GLOBALS['fixture_manage_options'] = false;
+expect(is_wp_error($admin->rest_remove_github_token($request)) && $updater->token() === 'token-de-teste', 'Proteger o token do usuário sem permissão.');
+unset($GLOBALS['fixture_manage_options']);
+expect($admin->rest_remove_github_token($request) === array('token_configured'=>false, 'token_locked'=>false) && $updater->token() === '', 'Remover com autorização e devolver somente o estado do token.');

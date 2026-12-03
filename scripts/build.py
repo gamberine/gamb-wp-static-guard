@@ -6,6 +6,18 @@ import zipfile
 
 root = Path(__file__).resolve().parents[1]
 version = re.search(r"Version:\s*([\d.]+)", (root / "gamb-wp-static-guard.php").read_text(encoding="utf-8")).group(1)
+logo = root / "assets/gamb-wp-static-guard-logo.svg"
+current_logo = logo.read_text(encoding="utf-8")
+versioned_logo, count = re.subn(
+    r'(<text id="gamb-logo-version"[^>]*>)[^<]*(</text>)',
+    lambda match: match[1] + version + match[2],
+    current_logo,
+)
+if count != 1:
+    raise ValueError("Elemento de versão ausente ou duplicado na marca.")
+if versioned_logo != current_logo:
+    logo.write_text(versioned_logo, encoding="utf-8", newline="\n")
+
 output = root / "dist"
 output.mkdir(exist_ok=True)
 package = output / f"gamb-wp-static-guard-{version}.zip"
