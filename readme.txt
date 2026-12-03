@@ -4,7 +4,7 @@ Tags: static-site, export, security, local-search
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 5.5.4
+Stable tag: 5.5.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -37,6 +37,10 @@ Repositório, documentação e versões:
 https://github.com/gamberine/gamb-wp-static-guard
 
 == Registro de versões ==
+
+= 5.5.5 =
+Painel de atualizações com identificação do token e remoção confirmada. A marca
+mostra a versão e o botão Salvar fica visível nas telas de configuração.
 
 = 5.5.4 =
 Armazenamento privado configurável para backups, arquivos de trabalho e ZIPs.

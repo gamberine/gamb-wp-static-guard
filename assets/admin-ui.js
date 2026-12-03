@@ -34,13 +34,47 @@
     if(!root){request('operation-status').then(function(s){if(s.id&&!terminal(s)){lock(true);render(s);watch(s.id);}}).catch(function(){});return;}
     var workspaceFrame,sidebar=root.querySelector('.gamb-sidebar'),adminBar=document.getElementById('wpadminbar'),layout=root.querySelector('.gamb-layout'),workspaceSlot=document.createElement('div');
     workspaceSlot.className='gamb-workspace-slot';layout.parentNode.insertBefore(workspaceSlot,layout);workspaceSlot.appendChild(layout);
-    function workspace(){workspaceFrame=null;var bar=adminBar?Math.max(0,adminBar.getBoundingClientRect().bottom):0,top=Math.max(bar,(document.querySelector('.gamb-original-notice')||{getBoundingClientRect:function(){return {bottom:0};}}).getBoundingClientRect().bottom)+6,height=notice.hidden?0:notice.getBoundingClientRect().height,offset=top+height+(height?12:0);root.style.setProperty('--gamb-toolbar-top',top+'px');root.style.setProperty('--gamb-workspace-top',offset+'px');root.classList.add('gamb-workspace-ready');var slot=workspaceSlot.getBoundingClientRect();root.style.setProperty('--gamb-workspace-left',slot.left+'px');root.style.setProperty('--gamb-workspace-width',slot.width+'px');root.classList.toggle('gamb-workspace-docked',innerHeight>520&&slot.top<=offset+1);}
+    function workspace(){workspaceFrame=null;var bar=adminBar?Math.max(0,adminBar.getBoundingClientRect().bottom):0,top=Math.max(bar,(document.querySelector('.gamb-original-notice')||{getBoundingClientRect:function(){return {bottom:0};}}).getBoundingClientRect().bottom)+6,height=notice.hidden?0:notice.getBoundingClientRect().height,offset=top+height+(height?12:0);root.style.setProperty('--gamb-toolbar-top',top+'px');root.style.setProperty('--gamb-workspace-top',offset+'px');root.classList.add('gamb-workspace-ready');var slot=workspaceSlot.getBoundingClientRect();root.style.setProperty('--gamb-workspace-visible-top',Math.max(offset,slot.top)+'px');root.style.setProperty('--gamb-workspace-left',slot.left+'px');root.style.setProperty('--gamb-workspace-width',slot.width+'px');root.classList.toggle('gamb-workspace-docked',innerHeight>520&&slot.top<=offset+1);}
     function scheduleWorkspace(){if(!workspaceFrame)workspaceFrame=requestAnimationFrame(workspace);}
     window.addEventListener('scroll',scheduleWorkspace,{passive:true});window.addEventListener('resize',scheduleWorkspace,{passive:true});
     layout.addEventListener('wheel',function(e){if(e.ctrlKey||innerHeight<=520||root.classList.contains('gamb-workspace-docked')||e.deltaY<=0||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;var distance=workspaceSlot.getBoundingClientRect().top-parseFloat(root.style.getPropertyValue('--gamb-workspace-top'));if(distance>0){var delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1);e.preventDefault();window.scrollBy({top:Math.min(distance,delta),behavior:'instant'});scheduleWorkspace();}},{passive:false});
     if(window.ResizeObserver){var workspaceObserver=new ResizeObserver(scheduleWorkspace);workspaceObserver.observe(notice);if(adminBar)workspaceObserver.observe(adminBar);}
     workspace();
-    function security(d){root.querySelector('[data-update-status]').textContent='Instalada: '+d.installed+'. GitHub: '+(d.latest||'consulta indisponível')+'. '+(d.update_available?'Atualização disponível no WordPress. ':'')+'Token: '+(d.token_configured?'configurado':'não configurado')+'.';}
+    function githubTokenState(status) {
+      var field = root.querySelector('#gamb-github-token');
+      var badge = root.querySelector('[data-token-badge]');
+      var remove = root.querySelector('[data-remove-github-token]');
+      var configured = status.token_configured === true;
+      var lockedByServer = status.token_locked === true;
+      field.disabled = configured || lockedByServer;
+      field.placeholder = configured ? '****************' : '';
+      if (field.disabled) field.value = '';
+      badge.textContent = configured ? 'configurado' : 'não configurado';
+      badge.dataset.tone = configured ? 'success' : 'neutral';
+      var removeDisabled = !configured || lockedByServer;
+      if (busy && locked.has(remove)) locked.set(remove, removeDisabled);
+      remove.disabled = busy || removeDisabled;
+    }
+    function removeGithubToken() {
+      var remove = root.querySelector('[data-remove-github-token]');
+      if (busy || remove.disabled || !confirm('Remover o token GitHub salvo? Repositórios privados exigem uma credencial para consultar atualizações.')) return;
+      lock(true);
+      return request('github-token/remove', {}).then(function(status) {
+        githubTokenState(status);
+        render(local('Token GitHub', 'success', 'Token removido. Você pode adicionar outra credencial.', 100));
+        var field = root.querySelector('#gamb-github-token');
+        if (!field.disabled && !field.closest('.gamb-panel').hidden) field.focus({preventScroll:true});
+      }).catch(function(error) {
+        fail(error, 'Token GitHub');
+      }).finally(function() {
+        lock(false);
+      });
+    }
+    function security(status) {
+      root.querySelector('[data-update-status]').textContent = 'Instalada: ' + status.installed + '. GitHub: ' + (status.latest || 'consulta indisponível') + '.' + (status.update_available ? ' Atualização disponível no WordPress.' : '');
+      githubTokenState(status);
+    }
+    root.querySelector('[data-remove-github-token]').addEventListener('click', removeGithubToken);
     root.querySelector('[data-check-updates]').addEventListener('click',function(){task('updates','check-updates',{},security);});
     root.querySelector('[data-run-audit]').addEventListener('click',function(){task('audit','audit',{},function(){return insightsUI.refresh();});});
     function diagnostics(d){var a=d.installation||{},r=d.publication&&d.publication.dependencies?d.publication:a.resources||{},list=root.querySelector('[data-installation-checks]');root.querySelector('[data-diagnostics-time]').textContent=a.checked_at||'Não realizada';list.replaceChildren();(a.checks||[]).forEach(function(c){var i=document.createElement('li');i.textContent=({ok:'Verificado',warning:'Atenção',error:'Impedimento'}[c.status]||'Informação')+': '+c.message;list.appendChild(i);});root.querySelector('[data-dependency-summary]').textContent=(r.dependencies||[]).length+' dependência(s); '+(r.external_navigation_count||0)+' link(s) externo(s) de navegação. '+(r.limited?'Limite de inspeção atingido. ':'')+(r.scope||'');list=root.querySelector('[data-dependency-list]');list.replaceChildren();(r.dependencies||[]).forEach(function(c){var i=document.createElement('li');i.textContent=c.kind+': '+c.url;list.appendChild(i);});}
@@ -62,7 +96,7 @@
     });
     var destinationAuditUI=window.gambDestinationAudit({root:root,request:request,task:task});
     var insightsUI=window.gambAdminInsights({root:root,config:config,request:request,task:task,load:load,select:select});
-    root.querySelectorAll('.gamb-save-settings-btn').forEach(function(b){b.addEventListener('click',function(){var p={};root.querySelectorAll('[data-opt]').forEach(function(f){p[f.dataset.opt]=f.type==='checkbox'?f.checked:f.value;});var publicUrl=root.querySelector('[data-public-url]');if(publicUrl){if(!publicUrl.reportValidity())return;p.public_url=publicUrl.value;}p.post_types=Array.from(root.querySelectorAll('.gamb-pt-checkbox:checked')).map(function(f){return f.value;});task('settings','settings',p,function(){var token=root.querySelector('[data-opt=github_update_token]');if(p.github_clear_token)token.placeholder='';else if(p.github_update_token)token.placeholder='***';token.value='';root.querySelector('[data-opt=github_clear_token]').checked=false;return Promise.all([monitor(),insightsUI.refresh(1)]);});});});
+    root.querySelectorAll('.gamb-save-settings-btn').forEach(function(b){b.addEventListener('click',function(){var p={};root.querySelectorAll('[data-opt]').forEach(function(f){if(f.dataset.opt!=='github_update_token'||!f.disabled)p[f.dataset.opt]=f.type==='checkbox'?f.checked:f.value;});var publicUrl=root.querySelector('[data-public-url]');if(publicUrl){if(!publicUrl.reportValidity())return;p.public_url=publicUrl.value;}p.post_types=Array.from(root.querySelectorAll('.gamb-pt-checkbox:checked')).map(function(f){return f.value;});task('settings','settings',p,function(status){githubTokenState(status);return Promise.all([monitor(),insightsUI.refresh(1)]);});});});
     function updateActivity(activity) {
       if (!activity) return;
       var details=root.querySelector('[data-update-activity-files]'), list=details.querySelector('ul');

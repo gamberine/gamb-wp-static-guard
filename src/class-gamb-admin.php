@@ -112,6 +112,7 @@ class Admin_Controller
             '/start-export' => array('methods' => 'POST', 'callback' => array($this, 'rest_start_export')),
             '/diagnostics' => array(array('methods' => 'GET', 'callback' => array($this, 'rest_get_diagnostics')), array('methods' => 'POST', 'callback' => array($this, 'rest_run_diagnostics'))),
             '/security-status' => array('methods' => 'GET', 'callback' => array($this, 'rest_security_status')),
+            '/github-token/remove' => array('methods' => 'POST', 'callback' => array($this, 'rest_remove_github_token')),
             '/check-updates' => array('methods' => 'POST', 'callback' => array($this, 'rest_check_updates')),
             '/audit' => array('methods' => 'POST', 'callback' => array($this, 'rest_audit')),
             '/insights' => array('methods'=>'GET','callback'=>static function($request){return rest_ensure_response(Admin_Insights::snapshot(max(1,absint($request->get_param('page')))));}),
@@ -183,11 +184,34 @@ class Admin_Controller
         Installation_Checks::run();
         return $this->rest_get_diagnostics();
     }
+    private static function github_token_status(): array
+    {
+        return array(
+            'token_configured' => Gamb_GitHub_Updater::instance()->token() !== '',
+            'token_locked' => defined('GAMB_GITHUB_TOKEN') || ! current_user_can('update_plugins'),
+        );
+    }
+
+    public function rest_remove_github_token($request)
+    {
+        if (! current_user_can('manage_options') || ! current_user_can('update_plugins') || defined('GAMB_GITHUB_TOKEN') || ! wp_verify_nonce((string) $request->get_header('X-WP-Nonce'), 'wp_rest')) {
+            return new \WP_Error('token_permission', 'A remoção do token exige permissão para atualizar plugins e uma sessão válida.', array('status' => 403));
+        }
+        $updater = Gamb_GitHub_Updater::instance();
+        $updater->clear_cache();
+        $updater->set_token('');
+        $status = self::github_token_status();
+        if ($status['token_configured']) {
+            return new \WP_Error('token_remove_failed', 'Não foi possível remover o token GitHub.', array('status' => 500));
+        }
+        return rest_ensure_response($status);
+    }
+
     public function rest_security_status()
     {
         $updater = Gamb_GitHub_Updater::instance();
         $release = $updater->latest();
-        return rest_ensure_response(array('installed' => GAMB_STATIC_WP_VERSION, 'latest' => $release['version'] ?? null, 'update_available' => $release && version_compare($release['version'], GAMB_STATIC_WP_VERSION, '>'), 'token_configured' => '' !== $updater->token(), 'audit' => get_option(Gamb_Static_Auditor::REPORT_OPTION, array()), 'audit_pending' => (bool) get_option(Gamb_Static_Auditor::PENDING_OPTION, false)));
+        return rest_ensure_response(array('installed' => GAMB_STATIC_WP_VERSION, 'latest' => $release['version'] ?? null, 'update_available' => $release && version_compare($release['version'], GAMB_STATIC_WP_VERSION, '>'), 'audit' => get_option(Gamb_Static_Auditor::REPORT_OPTION, array()), 'audit_pending' => (bool) get_option(Gamb_Static_Auditor::PENDING_OPTION, false)) + self::github_token_status());
     }
     public function rest_check_updates()
     {
@@ -327,7 +351,7 @@ class Admin_Controller
             Publication_Status::changed();
         }
         Gamb_Security_Suite::purge_page_caches();
-        return rest_ensure_response(array('success' => true));
+        return rest_ensure_response(array('success' => true) + self::github_token_status());
     }
     public function rest_start_export($request)
     {
@@ -435,14 +459,15 @@ class Admin_Controller
         $saved_public_url=$public_url;if(class_exists(Origin_Context::class))$public_url=Origin_Context::map($public_url);
         $publication_resources = get_option(Installation_Checks::EXPORT_OPTION, array());
         $resources = ! empty($publication_resources) ? $publication_resources : ($diagnostics['resources'] ?? array());
+        $token = self::github_token_status();
 ?>
         <div class="wrap gamb-admin" id="gamb-guard-admin-app">
             <header class="gamb-admin-header">
                 <div class="gamb-admin-brand">
-                    <img src="<?php echo esc_url(GAMB_STATIC_WP_URL . '/assets/gamb-wp-static-guard-logo.svg'); ?>" alt="Gamb WP Static Guard" width="420" height="100">
+                    <img src="<?php echo esc_url(GAMB_STATIC_WP_URL . '/assets/gamb-wp-static-guard-logo.svg?ver=' . GAMB_STATIC_WP_VERSION); ?>" alt="Gamb WP Static Guard, versão <?php echo esc_attr(GAMB_STATIC_WP_VERSION); ?>" width="320" height="56">
                 </div>
                 <div class="gamb-admin-header-info">
-                    <p>Publicação estática e segurança do site · Versão <?php echo esc_html(GAMB_STATIC_WP_VERSION); ?></p>
+                    <p>Publicação estática e segurança do site</p>
                     <a class="button gamb-releases-link" href="https://github.com/gamberine/gamb-wp-static-guard/releases/latest" target="_blank" rel="noopener noreferrer">Releases no GitHub <span aria-hidden="true">↗</span></a>
                 </div>
             </header>
@@ -500,7 +525,6 @@ class Admin_Controller
                     </details>
                 </aside>
                 <div class="gamb-content">
-                    <div class="gamb-settings-footer" data-settings-footer hidden><button type="button" class="button button-primary gamb-save-settings-btn">Salvar configuração</button></div>
                     <section class="gamb-panel" id="panel-publication" aria-labelledby="gamb-publication-heading">
                         <h1 id="gamb-publication-heading">Publicação estática</h1>
                         <p>A publicação consulta páginas públicas e grava os arquivos no destino configurado. Conteúdos privados, rascunhos e páginas com senha não integram a exportação.</p>
@@ -676,7 +700,10 @@ class Admin_Controller
                     <section class="gamb-panel" id="panel-updates" data-settings-panel hidden aria-labelledby="gamb-updates-heading">
                         <h2 id="gamb-updates-heading">Atualizações do plugin</h2>
                         <p>As versões são consultadas no GitHub Releases. A instalação e a ativação das atualizações automáticas utilizam os controles nativos do WordPress.</p>
-                        <p data-update-status role="status" aria-live="polite">Versão instalada: <?php echo esc_html(GAMB_STATIC_WP_VERSION); ?>.</p>
+                        <p class="gamb-update-status" role="status" aria-live="polite">
+                            <span data-update-status>Instalada: <?php echo esc_html(GAMB_STATIC_WP_VERSION); ?>.</span>
+                            <span class="gamb-token-status">Token: <span class="gamb-badge" data-token-badge data-tone="<?php echo $token['token_configured'] ? 'success' : 'neutral'; ?>"><?php echo $token['token_configured'] ? 'configurado' : 'não configurado'; ?></span></span>
+                        </p>
                         <div class="gamb-action-row">
                         <button type="button" class="button" data-check-updates>Verificar atualizações agora</button>
                         <a class="button" href="<?php echo esc_url(admin_url('plugins.php')); ?>">Gerenciar atualizações no WordPress</a>
@@ -685,10 +712,16 @@ class Admin_Controller
                         <div><?php $this->input('github_update_repository', 'Repositório GitHub no formato owner/repo', $options); ?>
                         <p class="gamb-help">O identificador owner/repo indica onde consultar as releases.</p></div>
                         <div>
-                        <label class="gamb-field" for="gamb-github-token">Token opcional para repositório privado</label>
-                        <input class="regular-text" type="password" id="gamb-github-token" data-opt="github_update_token" value="" autocomplete="new-password" placeholder="<?php echo Gamb_GitHub_Updater::instance()->token() !== '' ? '***' : ''; ?>" <?php disabled(defined('GAMB_GITHUB_TOKEN')); ?>>
-                        <p>O campo vazio preserva o token atual. O valor salvo é criptografado; a constante GAMB_GITHUB_TOKEN tem precedência e não é exibida.</p>
-                        <label class="gamb-setting"><input type="checkbox" data-opt="github_clear_token" <?php disabled(defined('GAMB_GITHUB_TOKEN')); ?>> Remover token salvo</label>
+                        <div class="gamb-field-heading">
+                            <label class="gamb-field" for="gamb-github-token">Token opcional para repositório privado</label>
+                        </div>
+                        <div class="gamb-token-controls" data-github-token>
+                            <input type="password" id="gamb-github-token" data-opt="github_update_token" value="" autocomplete="new-password" aria-describedby="gamb-github-token-help" placeholder="<?php echo $token['token_configured'] ? '****************' : ''; ?>" <?php disabled($token['token_configured'] || $token['token_locked']); ?>>
+                            <button type="button" class="button gamb-button-danger gamb-token-remove" data-remove-github-token aria-label="Remover token salvo" title="Remover token salvo" <?php disabled(! $token['token_configured'] || $token['token_locked']); ?>>
+                                <span class="dashicons dashicons-trash" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                        <p id="gamb-github-token-help" class="gamb-help"><?php if (defined('GAMB_GITHUB_TOKEN')) : ?>Credencial gerenciada no servidor por <code>GAMB_GITHUB_TOKEN</code>.<?php else : ?>Para adicionar, preencha o campo e salve. Para trocar, remova o token atual primeiro.<?php endif; ?></p>
                         </div></div>
                     </section>
                     <section class="gamb-panel" id="panel-audit" data-settings-panel hidden>
@@ -736,6 +769,7 @@ class Admin_Controller
                         <div class="gamb-table-wrap" tabindex="0" role="region" aria-label="Inventário dos arquivos"><table class="widefat striped"><thead><tr><th scope="col">Arquivo relativo à pasta</th><th scope="col">Tamanho</th><th scope="col">Disponibilidade</th></tr></thead><tbody data-inventory-files></tbody></table></div>
                         <div class="gamb-action-row"><button type="button" class="button" data-files-prev>Anterior</button><span data-files-page></span><button type="button" class="button" data-files-next>Próxima</button></div>
                     </section>
+                    <div class="gamb-settings-footer" data-settings-footer hidden><button type="button" class="button button-primary gamb-save-settings-btn">Salvar configuração</button></div>
                 </div>
             </div>
         </div>
