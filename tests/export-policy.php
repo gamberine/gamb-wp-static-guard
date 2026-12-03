@@ -6,7 +6,7 @@ use GambWPStaticGuard\Operation_Progress as ExportProgress;
 use GambWPStaticGuard\Static_Engine as ExportEngine;
 
 if (!function_exists('current_user_can')) {
-    function current_user_can($capability) { return $GLOBALS['fixture_manage_options'] ?? true; }
+    function current_user_can($capability) { return $GLOBALS['fixture_capabilities'][$capability] ?? ($GLOBALS['fixture_manage_options'] ?? true); }
 }
 (static function () use ($options) {
     $saved=$GLOBALS['fixture_options']; $settings=$options->get_all();

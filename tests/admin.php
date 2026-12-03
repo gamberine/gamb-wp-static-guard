@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 /** Estados administrativos não podem declarar aprovação sem evidência atual. */
+require_once dirname(__DIR__) . '/src/class-gamb-origin-context.php';
+require_once dirname(__DIR__) . '/src/class-gamb-plugin-state.php';
 require dirname(__DIR__) . '/src/class-gamb-admin.php';
 use GambWPStaticGuard\Admin_Controller as Admin;
 use GambWPStaticGuard\Installation_Checks as Installation;

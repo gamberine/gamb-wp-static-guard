@@ -9,7 +9,7 @@ final class Original_Access {
     private static $current=false;
     public static function current(): bool { return self::$current; }
     private static function state(): array { $value=get_option(self::OPTION,array());return is_array($value)?$value:array(); }
-    public static function enabled(): bool { $value=self::state();return ($value['enabled']??false)===true&&(int)($value['expires_at']??0)>time(); }
+    public static function enabled(): bool { if(class_exists(Plugin_State::class)&&Plugin_State::paused())return false; $value=self::state();return ($value['enabled']??false)===true&&(int)($value['expires_at']??0)>time(); }
     public static function allowed(bool $enabled,bool $admin,bool $nonce,bool $origin,string $method): bool { return $enabled&&$admin&&$nonce&&$origin&&in_array($method,array('GET','HEAD'),true); }
     public static function register(): void {
         add_action('init',array(__CLASS__,'detect'),-20000);
@@ -42,12 +42,14 @@ final class Original_Access {
         nocache_headers();header('Cache-Control: private, no-store, no-cache, must-revalidate');header('X-Robots-Tag: noindex, nofollow, noarchive');header('Referrer-Policy: no-referrer');header('X-Gamb-View: wordpress-original');
     }
     public static function status(): array {
+        if(class_exists(Plugin_State::class)&&Plugin_State::paused())return array('enabled'=>false,'expires_at'=>0,'url'=>'','message'=>'Plugin pausado. Reative para habilitar a validação privada do WordPress original.');
         $enabled=self::enabled();
         return array('enabled'=>$enabled,'expires_at'=>$enabled?(int)(self::state()['expires_at']??0):0,'url'=>$enabled&&current_user_can('manage_options')?self::url():'','message'=>$enabled?'Acesso WP original ativado por até uma hora: somente administradores autenticados, com link da própria sessão.':'URL de acesso WP desativada. A URL principal continua estática.');
     }
     public static function url(string $url=''): string { return add_query_arg(array('gamb_wp_original'=>'1','_gamb_wp_nonce'=>wp_create_nonce('gamb-original-access')),$url?:home_url('/')); }
     public static function toggle($request) {
         if(!current_user_can('manage_options'))return new \WP_Error('forbidden','Permissão administrativa necessária.',array('status'=>403));
+        if(class_exists(Plugin_State::class)&&Plugin_State::paused())return new \WP_Error('plugin_paused','Reative o plugin antes de habilitar o acesso privado.',array('status'=>409));
         $enabled=$request->get_param('enabled');
         if(!is_bool($enabled))return new \WP_Error('invalid_access','Informe um estado booleano.',array('status'=>400));
         if($enabled&&$request->get_param('confirmed')!==true)return new \WP_Error('confirmation_required','Confirme o aviso de acesso ao WordPress original.',array('status'=>400));
@@ -59,7 +61,7 @@ final class Original_Access {
     public static function toolbar($bar): void {
         if(!current_user_can('manage_options')||Frontend_Policy::is_export_request())return;
         $enabled=self::enabled();
-        $bar->add_node(array('id'=>'gamb-original-access','title'=>'<button type="button" class="gamb-original-switch" role="switch" aria-checked="'.($enabled?'true':'false').'" data-gamb-original-toggle>Ativar URL acesso WP <span data-gamb-original-state>'.($enabled?'Ativado':'Desativado').'</span></button>'));
+        $bar->add_node(array('id'=>'gamb-original-access','title'=>'<button type="button" class="gamb-original-switch" role="switch" aria-checked="'.($enabled?'true':'false').'" data-gamb-original-toggle>WordPress original <span data-gamb-original-state>'.($enabled?'Ativado':'Desativado').'</span></button>'));
         $bar->add_node(array('id'=>'gamb-original-open','parent'=>'gamb-original-access','title'=>'Abrir WordPress original (privado)','href'=>$enabled?self::url():'#','meta'=>array('class'=>$enabled?'':'gamb-original-link-disabled','target'=>'_blank','rel'=>'noopener noreferrer')));
     }
     public static function notice(): void {
@@ -70,11 +72,11 @@ final class Original_Access {
         if(!current_user_can('manage_options')||(!is_admin()&&!self::$current)||Frontend_Policy::is_export_request())return;
         wp_enqueue_style('gamb-original-access',GAMB_STATIC_WP_URL.'/assets/original-access.css',array(),GAMB_STATIC_WP_VERSION);
         wp_enqueue_script('gamb-original-access',GAMB_STATIC_WP_URL.'/assets/original-access.js',array(),GAMB_STATIC_WP_VERSION,true);
-        wp_localize_script('gamb-original-access','gambOriginalAccess',array('endpoint'=>rest_url('gamb-wp-static-guard/v1/original-access'),'nonce'=>wp_create_nonce('wp_rest'),'status'=>self::status(),'isOriginal'=>self::$current,'staticUrl'=>home_url('/')));
+        wp_localize_script('gamb-original-access','gambOriginalAccess',array('endpoint'=>rest_url('gamb-wp-static-guard/v1/original-access'),'nonce'=>wp_create_nonce('wp_rest'),'status'=>self::status(),'paused'=>class_exists(Plugin_State::class)&&Plugin_State::paused(),'isOriginal'=>self::$current,'staticUrl'=>home_url('/')));
     }
     public static function dialog(): void {
         if(!current_user_can('manage_options')||(!is_admin()&&!self::$current)||Frontend_Policy::is_export_request())return;
-        echo '<dialog id="gamb-original-confirm" class="gamb-original-dialog" aria-labelledby="gamb-original-title"><h2 id="gamb-original-title">Ativar URL acesso WP?</h2><p>Você abrirá o WordPress original para validar alterações em arquivos. Somente administradores autenticados poderão usar o link, que é vinculado à sessão. Não compartilhe esse endereço.</p><p>A URL principal continuará estática. O recurso expira em uma hora. Um alerta ficará fixo no admin enquanto estiver ativo. Desative ao terminar.</p><p data-gamb-original-error role="alert"></p><div><button type="button" class="button" data-gamb-original-cancel>Cancelar</button> <button type="button" class="button button-primary" data-gamb-original-confirm>Confirmar ativação</button></div></dialog>';
+        echo '<dialog id="gamb-original-confirm" class="gamb-original-dialog" aria-labelledby="gamb-original-title"><h2 id="gamb-original-title">Acesso privado ao WordPress?</h2><p>Você abrirá o WordPress original para validar alterações em arquivos. Somente administradores autenticados poderão usar o link, que é vinculado à sessão. Não compartilhe esse endereço.</p><p>A URL principal continuará estática. O recurso expira em uma hora. Um alerta ficará fixo no admin enquanto estiver ativo. Desative ao terminar.</p><p data-gamb-original-error role="alert"></p><div><button type="button" class="button" data-gamb-original-cancel>Cancelar</button> <button type="button" class="button button-primary" data-gamb-original-confirm>Confirmar ativação</button></div></dialog>';
     }
     public static function navigation(string $html): string {
         if(!self::$current||strpos($html,'<')===false)return $html;

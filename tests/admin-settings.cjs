@@ -1,0 +1,43 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync(require('node:path').join(__dirname,'../assets/admin-settings.js'),'utf8');
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+function fixture(review=false){
+  const nodes={},calls=[],responses=[],events={},all=[];let busy=false,confirmed=false,reloads=0,ui;
+  function element(props={}){const e=Object.assign({dataset:{},listeners:{},attributes:{},value:'',type:'text',disabled:false,hidden:false,textContent:'',readOnly:false,
+    addEventListener(k,f){(this.listeners[k]??=[]).push(f);},setAttribute(k,v){this.attributes[k]=v;},setCustomValidity(v){this.validityMessage=v;},reportValidity(){return !this.validityMessage;},focus(){this.focused=true;},
+    dispatchEvent(event){for(const f of this.listeners[event.type]||[])f(event);if(event.bubbles)root.dispatchEvent(event);}},props);return e;}
+  const field=element({dataset:{opt:'use_search'},type:'checkbox',checked:true});
+  const path=element({dataset:{opt:'local_dir'},value:'/published'});
+  const token=element({dataset:{opt:'github_update_token'},disabled:true});
+  const pt=element({type:'checkbox',checked:true,value:'post'});
+  const url=element({value:'https://example.test/site/',defaultValue:'https://example.test/site/'});
+  all.push(field,path,token,pt,url);
+  const save=element(),exportButton=element(),panel=element(),mode=element(),plugin=element();
+  Object.assign(nodes,{'[data-public-url]':url,'[data-use-project-url]':mode,'[data-plugin-toggle]':plugin,'#panel-settings':panel,'[data-opt=github_update_token]':token,'[data-tab=settings]':element()});
+  for(const s of ['[data-settings-status]','[data-settings-footer]','[data-destination-review]','[data-plugin-label]','[data-public-url-mode]','[data-public-url-message]','[data-plugin-message]'])nodes[s]=element();
+  const root={dataset:{},listeners:{},querySelector(s){if(s==='.gamb-panel:not([hidden])[data-settings-panel]')return panel.hidden?null:panel;assert(nodes[s],'Seletor ausente: '+s);return nodes[s];},
+    querySelectorAll(s){if(s==='[data-opt],.gamb-pt-checkbox,[data-public-url]')return all;if(s==='.gamb-save-settings-btn')return [save];if(s==='.gamb-run-export-btn')return [exportButton];if(s==='.gamb-pt-checkbox:checked')return pt.checked?[pt]:[];throw Error(s);},
+    addEventListener(k,f){(this.listeners[k]??=[]).push(f);},dispatchEvent(event){for(const f of this.listeners[event.type]||[])f(event);}};
+  const context={window:{confirm:()=>confirmed,addEventListener:(k,f)=>events[k]=f},Map,Array,Promise,Event:class{constructor(type,options={}){this.type=type;Object.assign(this,options);}}};vm.runInNewContext(source,context);
+  const api={root,config:{publicUrl:{url:url.value,custom:false,default_url:url.value,destination_review_required:review},pluginState:{paused:false},destinationReviewRequired:review},isBusy:()=>busy,select:()=>{panel.hidden=false;},reload:()=>reloads++,onSaved:()=>{},
+    async task(kind,route,payload,done,onError){calls.push({kind,route,payload});busy=true;ui.sync();try{const response=await responses.shift();if(response instanceof Error)throw response;return await done(response);}catch(e){if(onError)onError(e);}finally{busy=false;ui.sync();}}};
+  ui=context.window.gambSettingsUI(api);
+  const click=async e=>{for(const f of e.listeners.click||[])f({});await flush();};
+  return {ui,nodes,field,path,token,pt,url,save,mode,plugin,exportButton,events,calls,responses,click,confirm:v=>confirmed=v,change:()=>root.dispatchEvent({type:'input'}),reloads:()=>reloads};
+}
+(async()=>{
+  const f=fixture();assert.equal(f.save.disabled,true);assert.equal(f.ui.canExport(),true);
+  f.field.checked=false;f.change();assert.equal(f.ui.isDirty(),true);assert.equal(f.save.disabled,false);assert.match(f.nodes['[data-settings-status]'].textContent,/não salvas/);assert.equal(f.exportButton.disabled,true);
+  const unload={preventDefault(){this.prevented=true;}};f.events.beforeunload(unload);assert.equal(unload.prevented,true);
+  let resolve;f.responses.push(new Promise(r=>resolve=r));await f.click(f.save);f.path.value='/another';f.change();resolve({destination_review_required:false});await flush();assert.equal(f.ui.isDirty(),true,'Edição durante gravação não é apagada.');
+  f.responses.push({destination_review_required:false});await f.click(f.save);assert.equal(f.ui.isDirty(),false);assert.equal(f.save.disabled,true);assert.equal(f.calls[1].payload.local_dir,'/another');assert(!('public_url' in f.calls[1].payload));
+  const count=f.calls.length;await f.click(f.mode);assert.equal(f.calls.length,count,'Cancelar switch não grava.');
+  f.confirm(true);f.responses.push({url:f.url.value,custom:true,default_url:f.url.value,destination_review_required:false});await f.click(f.mode);assert.equal(f.url.readOnly,false);assert.equal(f.mode.attributes['aria-checked'],'true');
+  f.field.checked=true;f.change();f.url.value='https://other.example.org/';f.responses.push({url:f.url.value,custom:true,default_url:'https://example.test/site/',destination_review_required:true});f.url.dispatchEvent({type:'change',bubbles:true});await flush();assert.equal(f.ui.isDirty(),true,'Autosave da URL preserva outras edições pendentes.');assert.equal(f.calls.at(-1).route,'public-url');assert(!('use_search' in f.calls.at(-1).payload));
+  f.responses.push({destination_review_required:false});await f.click(f.save);assert.equal(f.ui.isDirty(),false);
+  f.url.value='https://failure.example.org/';f.responses.push(new Error('Falha controlada'));f.url.dispatchEvent({type:'change',bubbles:true});await flush();assert.equal(f.ui.isDirty(),true);assert.match(f.nodes['[data-public-url-message]'].textContent,/Falha controlada/);assert.equal(f.save.disabled,false);
+  f.confirm(false);f.url.dispatchEvent({type:'change',bubbles:true});await flush();assert.equal(f.url.value,'https://other.example.org/');assert.equal(f.ui.isDirty(),false);
+  const previous=f.calls.length;await f.click(f.plugin);assert.equal(f.calls.length,previous,'Cancelar pausa preserva estado.');f.confirm(true);f.responses.push({paused:true,message:'Pausado'});await f.click(f.plugin);assert.equal(f.calls.at(-1).payload.confirmed,true);assert.equal(f.calls.at(-1).payload.paused,true);assert.equal(f.plugin.attributes['aria-checked'],'false');assert.equal(f.reloads(),1);
+  const first=fixture(true);assert.equal(first.ui.canExport(),false);assert.equal(first.save.disabled,false);assert.match(first.save.textContent,/Confirmar destino/);first.responses.push({destination_review_required:false});await first.click(first.save);assert.equal(first.calls[0].payload._destination_reviewed,true);assert.equal(first.ui.canExport(),true);
+  console.log('Alterações pendentes, autosave isolado, cancelamento, falha, edição concorrente, confirmação de destino e pausa aprovados.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

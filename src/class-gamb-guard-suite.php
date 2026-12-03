@@ -1014,7 +1014,7 @@ class Gamb_Security_Suite {
 		$code = <<<'PHP'
 <?php
 /** Plugin Name: Gamb WP Static Guard - Proteção da origem
- * Version: 4.0.0
+ * Version: 5.6.0
  * License: GPL-2.0-or-later
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
@@ -1022,6 +1022,7 @@ $entry = 'gamb-wp-static-guard/gamb-wp-static-guard.php';
 $active = in_array( $entry, (array) get_option( 'active_plugins', array() ), true );
 $network = is_multisite() && isset( get_site_option( 'active_sitewide_plugins', array() )[$entry] );
 if ( ! $active && ! $network ) { return; }
+if ( get_option( 'gamb_static_guard_paused', false ) ) { return; }
 if ( ! defined( 'DISALLOW_FILE_EDIT' ) ) { define( 'DISALLOW_FILE_EDIT', true ); }
 add_filter( 'xmlrpc_enabled', '__return_false', 999 );
 add_filter( 'x_redirect_by', '__return_false', 999 );

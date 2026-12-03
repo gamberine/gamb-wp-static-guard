@@ -26,7 +26,7 @@ final class Admin_Insights {
     }
     public static function help(): array {
         $rows=array(
-            'public_url'=>array('Endereço completo da publicação, separado da pasta física. Use a URL canônica da instalação.','No Laragon, use o endereço local do projeto e confira o destino antes de publicar.'),
+            'public_url'=>array('A URL padrão fica bloqueada. O switch libera uma URL personalizada; confirme cada mudança para salvar automaticamente, sem gravar os demais campos.','Desligue URL personalizada para restaurar o endereço padrão. Confira o destino e salve a configuração antes de converter.'),
             'public_site_mode'=>array('Escolhe o que abre na URL principal do projeto. O modo estático lê a entrega local; admin, API e captura assinada continuam no WordPress. Não altera Apache, DNS ou outros projetos.','No Laragon, use o endereço local do projeto, publique o site completo e escolha Publicação estática na URL principal.'),
             'delivery_method'=>array('Escolhe como entregar o resultado. A pasta local recebe os arquivos; ZIP gera um pacote para transporte.','Use Diretório local no servidor que já hospeda o preview.'),
             'local_dir'=>array('Pasta física exclusiva no servidor. A verificação é somente leitura; Criar pasta exige ação explícita. Não define a URL pública.','Use a sugestão de pasta e clique em Verificar pasta antes de salvar.'),
@@ -36,7 +36,7 @@ final class Admin_Insights {
             'destination_scheme'=>array('Protocolo efetivamente disponível no endereço público. HTTPS exige certificado válido no host.','Use HTTP em um preview local sem TLS; HTTPS no domínio que já oferece certificado.'),
             'destination_environment'=>array('Preview e homologação aplicam noindex, nofollow ao HTML e às regras do servidor. Produção preserva a política da origem.','Selecione Preview para uma cópia de avaliação que não deve ser indexada.'),
             'post_types'=>array('Define os tipos públicos incluídos na conversão. Conteúdos privados, rascunhos e itens protegidos por senha continuam excluídos.','Marque Páginas e os tipos públicos utilizados pelo portal.'),
-            'generate_type'=>array('Site Completo gera páginas e recursos. Atualizar site reconstrói a publicação. Somente tema não gera páginas HTML.','Use Site Completo na primeira publicação e para conferir o site inteiro.'),
+            'generate_type'=>array('Confirme Destino e endereços antes de converter. Site Completo gera páginas e recursos. Atualizar site reconstrói a publicação. Somente tema não gera páginas HTML.','Use Site Completo na primeira publicação. A pausa do plugin suspende conversões e pode ser revertida no switch abaixo.'),
             'use_search'=>array('Gera um índice de pesquisa que funciona no navegador. Exige JavaScript e um campo de pesquisa compatível no tema.','Ative quando o portal tiver pesquisa de notícias e páginas.'),
             'fallback_404'=>array('Fornece um modelo de erro de apoio em temas clássicos sem um modelo próprio compatível.','Ative se a página inexistente estiver exibindo a Home por engano.'),
             'ensure_home_canonical'=>array('Completa a canonical ausente na captura da Home. Na exportação, as canonicals são normalizadas para o destino público.','Confira a canonical final no relatório e no HTML entregue.'),

@@ -7,7 +7,7 @@
     function showError(message) { dialog.querySelector('[data-gamb-original-error]').textContent = message; }
     function render(value) {
       state = value; document.body.classList.toggle('gamb-original-enabled', value.enabled);
-      document.querySelectorAll('[data-gamb-original-toggle]').forEach(function (button) { button.setAttribute('aria-checked', String(value.enabled)); button.disabled = busy; });
+      document.querySelectorAll('[data-gamb-original-toggle]').forEach(function (button) { button.setAttribute('aria-checked', String(value.enabled)); button.disabled = busy || config.paused === true; });
       document.querySelectorAll('[data-gamb-original-state]').forEach(function (label) { label.textContent = value.enabled ? 'Ativado' : 'Desativado'; });
       document.querySelectorAll('[data-gamb-original-message]').forEach(function (label) { label.textContent = value.message; });
       document.querySelectorAll('[data-gamb-original-open],#wp-admin-bar-gamb-original-open a').forEach(function (link) { link.hidden = !value.enabled; link.href = value.url || '#'; link.closest('#wp-admin-bar-gamb-original-open')?.classList.toggle('gamb-original-link-disabled', !value.enabled); });
@@ -33,7 +33,7 @@
       if (busy) return; busy = true; dialog.querySelector('[data-gamb-original-confirm]').disabled = true;
       try { var result = await call('POST', { enabled: enabled, confirmed: enabled }); dialog.close(); render(result); }
       catch (error) { showError(error.message); if (!dialog.open) dialog.showModal(); }
-      finally { busy = false; dialog.querySelector('[data-gamb-original-confirm]').disabled = false; document.querySelectorAll('[data-gamb-original-toggle]').forEach(function (button) { button.disabled = false; }); }
+      finally { busy = false; dialog.querySelector('[data-gamb-original-confirm]').disabled = false; document.querySelectorAll('[data-gamb-original-toggle]').forEach(function (button) { button.disabled = config.paused === true; }); }
     }
     document.addEventListener('click', function (event) {
       var button = event.target.closest('[data-gamb-original-toggle]'); if (!button) return; event.preventDefault(); if (busy) return;

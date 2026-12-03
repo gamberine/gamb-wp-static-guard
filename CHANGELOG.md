@@ -2,6 +2,14 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.0 — 03/12/2026
+
+- Destino e endereços abre primeiro e exige confirmação antes de conversões manuais, agendadas ou pela API.
+- Switch com confirmação e autosave para URL padrão/personalizada; acesso privado simplificado no box de endereço.
+- Pausa reversível das funções do plugin com confirmação, estado independente e aviso administrativo.
+- Salvar configuração habilitado e destacado por alterações, preservando edições concorrentes e falhas de gravação.
+- Regressões de autorização, persistência, cancelamento, autosave isolado e interface responsiva.
+
 ## 5.5.5 — 03/12/2026
 
 - Estado do token GitHub em etiqueta, campo compacto e remoção confirmada pelo painel.

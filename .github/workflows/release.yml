@@ -51,6 +51,7 @@ jobs:
           set -eu
           php -d error_reporting=E_ALL tests/run.php
           node tests/admin-ui.cjs
+          node tests/admin-settings.cjs
           node tests/original-access.cjs
           python3 tests/monitor-http.py
           python3 scripts/build.py
