@@ -15,7 +15,7 @@ final class Publication_View {
         try { $base = Static_Engine::resolve_public_base($settings); }
         catch (\RuntimeException $error) { return $error->getMessage(); }
         if(class_exists(Origin_Context::class)&&Origin_Context::parent_domain($home,$base))return 'A instalação em subdomínio não pode apontar para o domínio principal.';
-        if(Destination_Audit::base($base)!==$home)return 'Para apresentar o estático na raiz, use a URL principal do projeto como destino. Clique em Usar endereço local do projeto.';
+        if(Destination_Audit::base($base)!==$home)return 'Para apresentar o estático na raiz, use a URL principal do projeto como destino. Desligue URL personalizada e confirme o endereço padrão.';
         if(($settings['destination_url_type']??'')==='offline')return 'Use endereços relativos ao domínio ou absolutos para apresentar o estático na raiz.';
         return null;
     }
