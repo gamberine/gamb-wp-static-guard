@@ -249,14 +249,14 @@ class Admin_Controller
     {
         $options = Options::instance();
         $defaults = Options::get_default_options();
-        if(isset($params['original_access_enabled'])||isset($params['original_access_expires_at']))return new \WP_Error('dedicated_control','Use o switch Ativar URL acesso WP e confirme o aviso.',array('status'=>400));
+        if(isset($params['original_access_enabled'])||isset($params['original_access_expires_at']))return new \WP_Error('dedicated_control','Use o switch Acesso privado ao WordPress e confirme o aviso.',array('status'=>400));
         if(array_key_exists('public_url',$params)){
             $url=$params['public_url'];$parsed=is_string($url)?wp_parse_url($url):false;
             if(!$parsed||empty($parsed['host'])||!in_array($parsed['scheme']??'',array('http','https'),true)||isset($parsed['user'])||isset($parsed['pass'])||isset($parsed['query'])||isset($parsed['fragment'])||preg_match('~[\x00-\x20<>"\x27`\\\\]|%(?:2f|5c|2e)~i',$url))return new \WP_Error('invalid_public_url','Informe a URL completa, sem credenciais, parâmetros ou fragmento.',array('status'=>400));
             $params['destination_scheme']=$parsed['scheme'].'://';$params['destination_host']=strtolower($parsed['host']).(isset($parsed['port'])?':'.$parsed['port']:'');$params['relative_path']=trim($parsed['path']??'','/');unset($params['public_url']);
         }
         if(isset($params['public_site_mode'])&&!in_array($params['public_site_mode'],array('wordpress','static'),true))return new \WP_Error('invalid_presentation','Selecione WordPress ou publicação estática.',array('status'=>400));
-        if(($params['public_site_mode']??'')==='wordpress'&&$options->get('public_site_mode')!=='wordpress')return new \WP_Error('private_original_required','Use Ativar URL acesso WP para validar o original com confirmação e acesso privado. A URL principal permanece estática.',array('status'=>400));
+        if(($params['public_site_mode']??'')==='wordpress'&&$options->get('public_site_mode')!=='wordpress')return new \WP_Error('private_original_required','Use Acesso privado ao WordPress para validar o original com confirmação e acesso privado. A URL principal permanece estática.',array('status'=>400));
         foreach (array('version_monitor_allowed_ips', 'version_monitor_trusted_proxies') as $key) {
             if (array_key_exists($key, $params)) {
                 $parsed = Version_Monitor::validate_list($params[$key]);
