@@ -766,7 +766,8 @@ class Admin_Controller
                     <section class="gamb-panel" id="panel-files" hidden>
                         <h2>Arquivos publicados</h2><p data-inventory-summary>Carregando inventário da entrega local.</p><p class="gamb-destination-summary" data-inventory-location></p>
                         <div class="gamb-action-row"><label for="gamb-file-search">Filtrar esta página</label><input type="search" id="gamb-file-search" placeholder="Nome ou caminho do arquivo"><a class="button" data-report-download="files">Baixar inventário completo (JSON)</a></div>
-                        <div class="gamb-table-wrap" tabindex="0" role="region" aria-label="Inventário dos arquivos"><table class="widefat striped"><thead><tr><th scope="col">Arquivo relativo à pasta</th><th scope="col">Tamanho</th><th scope="col">Disponibilidade</th></tr></thead><tbody data-inventory-files></tbody></table></div>
+                        <p class="gamb-help" id="gamb-inventory-help">Cada arquivo ocupa uma linha. Role a tabela horizontalmente para consultar caminhos e colunas que não couberem na tela.</p>
+                        <div class="gamb-table-wrap gamb-inventory" tabindex="0" role="region" aria-label="Inventário dos arquivos" aria-describedby="gamb-inventory-help"><table class="widefat striped"><thead><tr><th scope="col">Arquivo relativo à pasta</th><th scope="col">Tamanho</th><th scope="col">Disponibilidade</th></tr></thead><tbody data-inventory-files></tbody></table></div>
                         <div class="gamb-action-row"><button type="button" class="button" data-files-prev>Anterior</button><span data-files-page></span><button type="button" class="button" data-files-next>Próxima</button></div>
                     </section>
                     <div class="gamb-settings-footer" data-settings-footer hidden><button type="button" class="button button-primary gamb-save-settings-btn">Salvar configuração</button></div>

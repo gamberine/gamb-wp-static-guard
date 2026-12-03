@@ -41,6 +41,8 @@ https://github.com/gamberine/gamb-wp-static-guard
 = 5.5.5 =
 Painel de atualizações com identificação do token e remoção confirmada. A marca
 mostra a versão e o botão Salvar fica visível nas telas de configuração.
+Inventário sem quebra de linhas e com rolagem horizontal. Removidos os scripts
+de compartilhamento temporário; publicação e acesso privado preservados.
 
 = 5.5.4 =
 Armazenamento privado configurável para backups, arquivos de trabalho e ZIPs.
