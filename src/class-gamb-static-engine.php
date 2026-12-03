@@ -67,6 +67,8 @@ class Static_Engine {
 	 * @return array<string,mixed> Resultado detalhado da exportação.
 	 */
 	public function run_export( $scope = "", $post_id = 0, ?array $actor = null ) {
+        if (class_exists(Plugin_State::class) && Plugin_State::paused()) { return array('success'=>false,'message'=>'Plugin pausado. Reative o Static Guard antes de converter.'); }
+        if (Publication_Destination::review_required()) { return array('success'=>false,'message'=>'Abra Destino e endereços, confira os campos e confirme a configuração antes de converter.'); }
 		if (!Operation_Progress::active()) { return Operation_Progress::background_export(function() use ($scope,$post_id,$actor) { return $this->run_export($scope,$post_id,$actor); }); }
 		$lock = @fopen( get_temp_dir() . 'gamb-static-' . md5( ABSPATH ) . '.lock', 'c' );
 		if ( ! $lock || ! flock( $lock, LOCK_EX | LOCK_NB ) ) {

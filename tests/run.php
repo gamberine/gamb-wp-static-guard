@@ -144,6 +144,7 @@ require __DIR__ . '/insights.php';
 require __DIR__ . '/destination-audit.php';
 require __DIR__ . '/publication-view.php';
 require __DIR__ . '/origin-access.php';
+require __DIR__ . '/admin-controls.php';
 expect(\GambWPStaticGuard\Options::get_default_options()['delivery_method'] === 'local', 'Entrega local por padrão.');
 $destination = wp_normalize_path(__DIR__ . '/runtime/gamb-create-' . bin2hex(random_bytes(5)));
 $inspected = \GambWPStaticGuard\Publication_Destination::inspect($destination);

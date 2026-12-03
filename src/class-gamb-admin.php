@@ -13,6 +13,7 @@ class Admin_Controller
 {
     const MENU = 'gamb-wp-static-guard';
     const API = 'gamb-wp-static-guard/v1';
+    const URL_MODE_OPTION = 'gamb_static_guard_custom_public_url';
     private static $instance;
     public static function get_instance()
     {
@@ -48,8 +49,9 @@ class Admin_Controller
         wp_enqueue_style('gamb-guard-admin', GAMB_STATIC_WP_URL . '/assets/admin-ui.css', array('gamb-guard-menu'), $this->asset_version('admin-ui.css'));
         wp_enqueue_script('gamb-destination-audit', GAMB_STATIC_WP_URL . '/assets/destination-audit.js', array(), $this->asset_version('destination-audit.js'), true);
         wp_enqueue_script('gamb-guard-insights', GAMB_STATIC_WP_URL . '/assets/admin-insights.js', array(), $this->asset_version('admin-insights.js'), true);
-        wp_enqueue_script('gamb-guard-admin', GAMB_STATIC_WP_URL . '/assets/admin-ui.js', array('gamb-guard-insights','gamb-destination-audit'), $this->asset_version('admin-ui.js'), true);
-        wp_localize_script('gamb-guard-admin', 'gambGuardData', array('restUrl' => rest_url(self::API . '/'), 'nonce' => wp_create_nonce('wp_rest'),'timezone'=>function_exists('wp_timezone_string')?wp_timezone_string():'UTC','fieldHelp'=>Admin_Insights::help(),'suggestedDirectory'=>wp_normalize_path(ABSPATH.'link-publico')));
+        wp_enqueue_script('gamb-guard-settings', GAMB_STATIC_WP_URL . '/assets/admin-settings.js', array(), $this->asset_version('admin-settings.js'), true);
+        wp_enqueue_script('gamb-guard-admin', GAMB_STATIC_WP_URL . '/assets/admin-ui.js', array('gamb-guard-insights','gamb-destination-audit','gamb-guard-settings'), $this->asset_version('admin-ui.js'), true);
+        wp_localize_script('gamb-guard-admin', 'gambGuardData', array('restUrl' => rest_url(self::API . '/'), 'nonce' => wp_create_nonce('wp_rest'),'timezone'=>function_exists('wp_timezone_string')?wp_timezone_string():'UTC','fieldHelp'=>Admin_Insights::help(),'suggestedDirectory'=>wp_normalize_path(ABSPATH.'link-publico'),'publicUrl'=>self::public_url_status(),'pluginState'=>Plugin_State::status(),'destinationReviewRequired'=>Publication_Destination::review_required()));
     }
     public function register_admin_bar_node($bar)
     {
@@ -64,7 +66,7 @@ class Admin_Controller
     }
     public function register_single_push_meta_box()
     {
-        if (! current_user_can('manage_options') || ! Options::instance()->get('single_enabled', true)) {
+        if (! current_user_can('manage_options') || Plugin_State::paused() || ! Options::instance()->get('single_enabled', true)) {
             return;
         }
         foreach (get_post_types(array('public' => true), 'names') as $type) {
@@ -105,6 +107,8 @@ class Admin_Controller
                 return Version_Monitor::status();
             }),
             '/settings' => array(array('methods' => 'GET', 'callback' => array($this, 'rest_get_settings')), array('methods' => 'POST', 'callback' => array($this, 'rest_save_settings'))),
+            '/public-url' => array(array('methods'=>'GET','callback'=>static function(){return rest_ensure_response(self::public_url_status());}),array('methods'=>'POST','callback'=>array($this,'rest_public_url'))),
+            '/plugin-state' => array('methods'=>'POST','callback'=>array(Plugin_State::class,'toggle')),
             '/original-access' => array(
                 array('methods'=>'GET','callback'=>static function(){return rest_ensure_response(Original_Access::status());}),
                 array('methods'=>'POST','callback'=>static function($request){if(!wp_verify_nonce((string)$request->get_header('X-WP-Nonce'),'wp_rest'))return new \WP_Error('invalid_nonce','Recarregue o painel.',array('status'=>403));return Original_Access::toggle($request);}),
@@ -150,7 +154,7 @@ class Admin_Controller
                 }
                 unset($endpoint);
             }
-            $kinds = array('/settings' => 'settings', '/start-export' => 'export', '/apply-single' => 'single', '/diagnostics' => 'diagnostics', '/check-updates' => 'updates', '/audit' => 'audit', '/publication-audit'=>'publication-audit','/destination'=>'destination','/destination-audit'=>'destination-audit','/audit-connectors'=>'audit-connectors','/backup' => 'backup', '/backup/delete' => 'backup-delete');
+            $kinds = array('/public-url'=>'settings','/plugin-state'=>'settings','/settings' => 'settings', '/start-export' => 'export', '/apply-single' => 'single', '/diagnostics' => 'diagnostics', '/check-updates' => 'updates', '/audit' => 'audit', '/publication-audit'=>'publication-audit','/destination'=>'destination','/destination-audit'=>'destination-audit','/audit-connectors'=>'audit-connectors','/backup' => 'backup', '/backup/delete' => 'backup-delete');
             $wrap = static function ($endpoint) use ($route, $kinds) {
                 if (isset($kinds[$route]) && $endpoint['methods'] === 'POST') {
                     $callback = $endpoint['callback'];
@@ -239,9 +243,12 @@ class Admin_Controller
     }
     public function rest_save_settings($request)
     {
+        return $this->save_settings_values($request->get_params());
+    }
+    private function save_settings_values(array $params, bool $public_url_confirmed = false)
+    {
         $options = Options::instance();
         $defaults = Options::get_default_options();
-        $params = $request->get_params();
         if(isset($params['original_access_enabled'])||isset($params['original_access_expires_at']))return new \WP_Error('dedicated_control','Use o switch Ativar URL acesso WP e confirme o aviso.',array('status'=>400));
         if(array_key_exists('public_url',$params)){
             $url=$params['public_url'];$parsed=is_string($url)?wp_parse_url($url):false;
@@ -313,6 +320,11 @@ class Admin_Controller
             $params['destination_scheme'] = wp_parse_url($resolved, PHP_URL_SCHEME) . '://';
         }
         $candidate=array_merge($options->get_all(),$params);
+        if (!$public_url_confirmed) {
+            foreach (array('destination_host','destination_scheme','relative_path') as $key) {
+                if (array_key_exists($key,$params) && $params[$key] !== $options->get($key)) { return new \WP_Error('public_url_locked','Use o switch da URL pública e confirme a alteração.',array('status'=>400)); }
+            }
+        }
         if(class_exists(Origin_Context::class)){$originError=Origin_Context::destination_error($candidate);if($originError)return new \WP_Error('invalid_origin',$originError,array('status'=>400));}
         $presentation=Publication_View::settings_error($candidate);
         if($presentation)return new \WP_Error('invalid_presentation',$presentation,array('status'=>400));
@@ -351,7 +363,24 @@ class Admin_Controller
             Publication_Status::changed();
         }
         Gamb_Security_Suite::purge_page_caches();
-        return rest_ensure_response(array('success' => true) + self::github_token_status());
+        if (($params['_destination_reviewed'] ?? false) === true) { Publication_Destination::confirm_review(); }
+        return rest_ensure_response(array('success' => true,'destination_review_required'=>Publication_Destination::review_required()) + self::github_token_status());
+    }
+    public static function public_url_status(): array
+    {
+        try { $url=Static_Engine::resolve_public_base(Options::instance()->get_all()); }
+        catch (\RuntimeException $error) { $url=Origin_Context::canonical(); }
+        return array('url'=>$url,'custom'=>(bool)get_option(self::URL_MODE_OPTION,$url!==Origin_Context::canonical()),'default_url'=>Origin_Context::canonical(),'destination_review_required'=>Publication_Destination::review_required());
+    }
+    public function rest_public_url($request)
+    {
+        if (!current_user_can('manage_options') || !wp_verify_nonce((string)$request->get_header('X-WP-Nonce'),'wp_rest')) { return new \WP_Error('forbidden','Recarregue o painel e use uma sessão administrativa.',array('status'=>403)); }
+        $custom=$request->get_param('custom');
+        if (!is_bool($custom) || $request->get_param('confirmed')!==true) { return new \WP_Error('confirmation_required','Confirme a alteração da URL pública.',array('status'=>400)); }
+        $result=$this->save_settings_values(array('public_url'=>$custom?$request->get_param('public_url'):Origin_Context::canonical()),true);
+        if (is_wp_error($result)) { return $result; }
+        update_option(self::URL_MODE_OPTION,$custom,false);
+        return rest_ensure_response(self::public_url_status());
     }
     public function rest_start_export($request)
     {
@@ -482,9 +511,9 @@ class Admin_Controller
                     <details class="gamb-sidebox" name="gamb-sections" open>
                         <summary><span>1. STATIC/Conversão</span><button type="button" class="gamb-badge" data-section-badge="static" aria-live="polite" title="<?php echo esc_attr($sections['static']['message']); ?>" data-tone="<?php echo esc_attr($sections['static']['tone']); ?>"><?php echo esc_html($sections['static']['label']); ?></button></summary>
                         <nav class="gamb-admin-nav" aria-label="Conversão estática">
-                            <button type="button" class="button" data-tab="publication" aria-controls="panel-publication" aria-pressed="true">Visão geral da publicação</button>
+                            <button type="button" class="button" data-tab="settings" aria-controls="panel-settings" aria-pressed="true">Destino e endereços</button>
+                            <button type="button" class="button" data-tab="publication" aria-controls="panel-publication" aria-pressed="false">Visão geral da publicação</button>
                             <button type="button" class="button" data-tab="activity" aria-controls="panel-activity" aria-pressed="false">Registro de atividades</button>
-                            <button type="button" class="button" data-tab="settings" aria-controls="panel-settings" aria-pressed="false">Destino e endereços</button>
                             <button type="button" class="button" data-tab="conversion" aria-controls="panel-conversion" aria-pressed="false">Conteúdo e conversão</button>
                             <button type="button" class="button" data-tab="automation" aria-controls="panel-automation" aria-pressed="false">Automação e notificações</button>
                             <button type="button" class="button" data-tab="performance" aria-controls="panel-performance" aria-pressed="false">Integridade e desempenho</button>
@@ -513,7 +542,7 @@ class Admin_Controller
                         <div class="gamb-scope-content">
                             <p data-publication-message><?php echo esc_html($publication['message']); ?></p>
                             <label class="screen-reader-text" for="gamb-quick-scope">Escopo de conversão</label>
-                            <select id="gamb-quick-scope" aria-describedby="gamb-scope-help">
+                            <select id="gamb-quick-scope" data-opt="generate_type" aria-describedby="gamb-scope-help">
                                 <option value="theme" <?php disabled(! $options['first_full_export_completed']); ?> <?php selected($options['first_full_export_completed'] && 'theme' === $options['generate_type']); ?>>Somente arquivos do tema (sem páginas/html)</option>
                                 <option value="update" <?php disabled(! $options['first_full_export_completed']); ?> <?php selected($options['first_full_export_completed'] && 'update' === $options['generate_type']); ?>>Atualizar site (reconstrução completa)</option>
                                 <option value="export" <?php selected(! $options['first_full_export_completed'] || ! in_array($options['generate_type'], array('theme', 'update'), true)); ?>>Site Completo (Full Site)</option>
@@ -523,9 +552,10 @@ class Admin_Controller
                             <button type="button" class="button button-primary gamb-run-export-btn">Converter &amp; Publicar Agora</button>
                         </div>
                     </details>
+                    <div class="gamb-sidebox gamb-plugin-control"><button type="button" class="button gamb-state-btn" role="switch" aria-checked="<?php echo Plugin_State::paused()?'false':'true'; ?>" data-plugin-toggle <?php disabled(!current_user_can('activate_plugins')); ?>>Plugin <span data-plugin-label><?php echo Plugin_State::paused()?'pausado':'ativo'; ?></span></button><p class="gamb-help" data-plugin-message><?php echo esc_html(Plugin_State::status()['message']); ?></p></div>
                 </aside>
                 <div class="gamb-content">
-                    <section class="gamb-panel" id="panel-publication" aria-labelledby="gamb-publication-heading">
+                    <section class="gamb-panel" id="panel-publication" aria-labelledby="gamb-publication-heading" hidden>
                         <h1 id="gamb-publication-heading">Publicação estática</h1>
                         <p>A publicação consulta páginas públicas e grava os arquivos no destino configurado. Conteúdos privados, rascunhos e páginas com senha não integram a exportação.</p>
                         <dl class="gamb-stats">
@@ -580,8 +610,9 @@ class Admin_Controller
                         <h3>Como proceder</h3><ol><li>Identifique o recurso, o responsável e a necessidade para o portal.</li><li>Antes de internalizar, confira licença, versão e compatibilidade. Este diagnóstico não copia bibliotecas.</li><li>Valide o site no navegador e refaça a publicação após corrigir a origem.</li></ol>
                         <a class="button" data-report-download="summary">Baixar relatório completo (JSON)</a>
                     </section>
-                    <section class="gamb-panel" id="panel-settings" data-settings-panel hidden>
+                    <section class="gamb-panel" id="panel-settings" data-settings-panel>
                         <h2>Destino e endereços</h2>
+                        <p class="gamb-callout" data-destination-review role="status">Confira e confirme o destino antes de converter. Alterações no destino exigem nova confirmação.</p>
                         <div class="gamb-callout gamb-project-mode">
                             <div class="gamb-project-row"><div><label class="gamb-field" for="gamb-public-site-mode">Conteúdo na URL principal da instalação</label>
                             <select id="gamb-public-site-mode" data-opt="public_site_mode"><?php if(($options['public_site_mode']??'')==='wordpress'): ?><option value="wordpress" selected>WordPress legado : migrar para estático</option><?php endif; ?><option value="static" <?php selected($options['public_site_mode']??'static','static'); ?>>Publicação estática na URL principal</option></select></div>
@@ -590,15 +621,14 @@ class Admin_Controller
                             <small>A publicação estática na URL principal exige entrega local e uma exportação completa. Use o acesso privado abaixo para conferir o WordPress original.</small>
                         </div>
                         <fieldset class="gamb-origin-section"><legend>1. Endereço da publicação</legend>
-                            <div class="gamb-url-editor"><div><label class="gamb-field" for="gamb-public-url">URL pública completa</label><input id="gamb-public-url" type="url" data-public-url value="<?php echo esc_attr($saved_public_url?:Origin_Context::canonical()); ?>" placeholder="https://site.exemplo.org/portal/"></div>
-                            <button type="button" class="button" data-use-project-url data-project-url="<?php echo esc_url(Origin_Context::canonical()); ?>">Usar URL padrão da instalação</button></div>
-                            <p class="gamb-help">Informe onde os arquivos serão servidos. Para publicar na URL principal, use o endereço padrão da instalação. O acesso atual por IP é exibido acima e o destino só muda ao salvar.</p>
-                        </fieldset>
-                        <fieldset class="gamb-origin-section"><legend>2. WordPress original : validação privada</legend>
-                            <div class="gamb-original-settings"><button type="button" class="button gamb-state-btn" role="switch" aria-checked="<?php echo Original_Access::enabled()?'true':'false'; ?>" data-gamb-original-toggle>Ativar URL acesso WP : <span data-gamb-original-state><?php echo Original_Access::enabled()?'Ativado':'Desativado'; ?></span></button><a class="button" data-gamb-original-open href="<?php echo Original_Access::enabled()?esc_url(Original_Access::url()):'#'; ?>" target="_blank" rel="noopener noreferrer" <?php if(!Original_Access::enabled())echo 'hidden'; ?>>Abrir WordPress original ↗</a></div>
+                            <div class="gamb-url-editor"><div><label class="gamb-field" for="gamb-public-url">URL pública completa</label><input id="gamb-public-url" type="url" data-public-url <?php if(!self::public_url_status()['custom'])echo 'readonly'; ?> value="<?php echo esc_attr($saved_public_url?:Origin_Context::canonical()); ?>" placeholder="https://site.exemplo.org/portal/"></div>
+                            <button type="button" class="button gamb-state-btn" role="switch" aria-checked="<?php echo self::public_url_status()['custom']?'true':'false'; ?>" data-use-project-url data-project-url="<?php echo esc_url(Origin_Context::canonical()); ?>">URL personalizada: <span data-public-url-mode><?php echo self::public_url_status()['custom']?'ativada':'desativada'; ?></span></button></div>
+                            <p class="gamb-help" data-public-url-message role="status">A URL padrão fica bloqueada para edição. Para personalizar, ative o switch. Mudanças de URL exigem confirmação e são salvas automaticamente ao sair do campo.</p>
+                            <h3>WordPress original</h3>
+                            <div class="gamb-original-settings"><button type="button" class="button gamb-state-btn" role="switch" aria-checked="<?php echo Original_Access::enabled()?'true':'false'; ?>" data-gamb-original-toggle>Acesso privado: <span data-gamb-original-state><?php echo Original_Access::enabled()?'Ativado':'Desativado'; ?></span></button><a class="button" data-gamb-original-open href="<?php echo Original_Access::enabled()?esc_url(Original_Access::url()):'#'; ?>" target="_blank" rel="noopener noreferrer" <?php if(!Original_Access::enabled())echo 'hidden'; ?>>Abrir WordPress original ↗</a></div>
                             <p data-gamb-original-message><?php echo esc_html(Original_Access::status()['message']); ?></p><p class="gamb-help">Exige confirmação, permissão administrativa e link da própria sessão. Expira em uma hora. A URL principal permanece estática e o admin mostra um alerta fixo.</p>
                         </fieldset>
-                        <h3>3. Entrega e ambiente</h3>
+                        <h3>2. Entrega e ambiente</h3>
                         <p class="gamb-help gamb-destination-address"><span data-proposed-url></span> <span data-saved-address hidden>Salvo: <a data-publication-url href="<?php echo esc_url($public_url); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html($public_url); ?></a></span></p>
                         <div class="gamb-delivery-row">
                         <div>
@@ -770,7 +800,7 @@ class Admin_Controller
                         <div class="gamb-table-wrap gamb-inventory" tabindex="0" role="region" aria-label="Inventário dos arquivos" aria-describedby="gamb-inventory-help"><table class="widefat striped"><thead><tr><th scope="col">Arquivo relativo à pasta</th><th scope="col">Tamanho</th><th scope="col">Disponibilidade</th></tr></thead><tbody data-inventory-files></tbody></table></div>
                         <div class="gamb-action-row"><button type="button" class="button" data-files-prev>Anterior</button><span data-files-page></span><button type="button" class="button" data-files-next>Próxima</button></div>
                     </section>
-                    <div class="gamb-settings-footer" data-settings-footer hidden><button type="button" class="button button-primary gamb-save-settings-btn">Salvar configuração</button></div>
+                    <div class="gamb-settings-footer" data-settings-footer><span data-settings-status role="status" aria-live="polite">Confira o destino antes de converter.</span><button type="button" class="button button-primary gamb-save-settings-btn" disabled>Salvar configuração</button></div>
                 </div>
             </div>
         </div>
