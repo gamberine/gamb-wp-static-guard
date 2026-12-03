@@ -626,7 +626,7 @@ class Admin_Controller
                         </select>
                         </div>
                         </div>
-                        <p class="gamb-help">Para localhost e compartilhamento por IP, use HTTP e endereços relativos ao domínio. Em preview/homologação, a publicação recebe noindex. Instalações em subdomínio não podem publicar no domínio principal.</p>
+                        <p class="gamb-help">Para localhost, use HTTP e endereços relativos ao domínio. Em preview/homologação, a publicação recebe noindex. Instalações em subdomínio não podem publicar no domínio principal.</p>
                     </section>
                     <section class="gamb-panel" id="panel-conversion" data-settings-panel hidden>
                         <h2>Conteúdo e conversão</h2>

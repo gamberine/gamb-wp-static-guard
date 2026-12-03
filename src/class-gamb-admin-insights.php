@@ -26,7 +26,7 @@ final class Admin_Insights {
     }
     public static function help(): array {
         $rows=array(
-            'public_url'=>array('Endereço completo da publicação, separado da pasta física. Não é alterado ao acessar o admin por um IP autorizado.','No Laragon: http://localhost/gaepe-minas/. Use INICIAR-COMPARTILHAMENTO para registrar o IP da rede sem trocar esse destino.'),
+            'public_url'=>array('Endereço completo da publicação, separado da pasta física. Use a URL canônica da instalação.','No Laragon, use o endereço local do projeto e confira o destino antes de publicar.'),
             'public_site_mode'=>array('Escolhe o que abre na URL principal do projeto. O modo estático lê a entrega local; admin, API e captura assinada continuam no WordPress. Não altera Apache, DNS ou outros projetos.','No Laragon, use o endereço local do projeto, publique o site completo e escolha Publicação estática na URL principal.'),
             'delivery_method'=>array('Escolhe como entregar o resultado. A pasta local recebe os arquivos; ZIP gera um pacote para transporte.','Use Diretório local no servidor que já hospeda o preview.'),
             'local_dir'=>array('Pasta física exclusiva no servidor. A verificação é somente leitura; Criar pasta exige ação explícita. Não define a URL pública.','Use a sugestão de pasta e clique em Verificar pasta antes de salvar.'),

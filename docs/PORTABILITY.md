@@ -59,7 +59,6 @@ O 404 de apoio aplica-se ao fallback `index.php` de temas clássicos sem `404.ph
 | Internalização de Inter, Bootstrap, UIcons e GSAP | A versão, os complementos, os arquivos derivados, a licença e a estratégia de atualização devem ser identificados por projeto. O inventário facilita essa tarefa, mas não equivale a um espelho universal de qualquer CDN |
 | SRI de uma CDN que permanece externa | Deve corresponder exatamente ao arquivo remoto escolhido. O plugin não inventa hashes nem substitui os de outra origem |
 | Links institucionais e serviços externos | Navegação, mapas, vídeos, formulários e APIs podem depender legitimamente de outro sistema; documentar a necessidade ou fornecer uma alternativa local específica |
-| Compartilhamento temporário na rede | Depende de servidor, IP, firewall e política de acesso; não é ativado pela instalação do plugin |
 | Auditoria e arquivos ZIP de outro plugin de backup | Projeto independente; suas alterações não integram o Static Guard |
 
 ## Limites da inspeção
