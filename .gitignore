@@ -6,7 +6,6 @@
 *.sql
 *.bak
 *.zip
-/.codex-artifacts/
 /wp-config.php
 /vendor/
 /node_modules/

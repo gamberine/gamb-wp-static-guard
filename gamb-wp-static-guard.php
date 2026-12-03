@@ -31,7 +31,6 @@ register_activation_hook( __FILE__, 'gamb_wp_static_guard_activate' );
 function gamb_wp_static_guard_deactivate() { wp_clear_scheduled_hook( 'gamb_static_guard_auto_export_cron' ); }
 register_deactivation_hook( __FILE__, 'gamb_wp_static_guard_deactivate' );
 add_action( 'plugins_loaded', static function() {
-    \GambWPStaticGuard\Origin_Context::register();
     \GambWPStaticGuard\Original_Access::register();
     \GambWPStaticGuard\Options::instance()->synchronize_version();
     \GambWPStaticGuard\Publication_Status::register();

@@ -2,6 +2,10 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## Manutenção local — 03/12/2026
+
+- Removidos os scripts e o suporte a origens temporárias desta instalação. A URL canônica, a publicação estática e os controles do acesso privado foram preservados.
+
 ## 5.5.4 — 02/12/2026
 
 - Armazenamento privado configurável para arquivos de trabalho, backups e ZIPs, separado do destino público.
