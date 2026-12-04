@@ -683,10 +683,20 @@ class Admin_Controller
                         </select>
                         <p class="gamb-help" id="gamb-delivery-help">Pasta neste servidor grava os arquivos diretamente no destino. ZIP prepara um pacote para baixar e levar a outro servidor.</p>
                         <div data-delivery-local <?php if($options['delivery_method']==='zip')echo 'hidden'; ?>>
-                            <?php $this->input('local_dir', 'Pasta que receberá os arquivos do site', $options); ?>
+                            <label class="gamb-field" for="gamb-local_dir" data-blocking-label="local_dir">Pasta que receberá os arquivos do site<?php echo self::publication_field_marker(); ?></label>
                             <p class="gamb-help" id="gamb-delivery-path-help">Informe um caminho do servidor, não uma URL. Use uma pasta exclusiva para a publicação; não use a raiz do WordPress. Para começar, use a pasta sugerida e verifique-a.</p>
-                            <div class="gamb-action-row"><button type="button" class="button" data-destination-suggest>Usar pasta sugerida</button><button type="button" class="button" data-destination-check>Verificar esta pasta</button><button type="button" class="button" data-destination-create>Criar pasta informada</button></div>
-                            <p data-destination-result role="status" aria-live="polite">Clique em Verificar esta pasta. Se ela não existir, use Criar pasta informada. Depois, salve a configuração.</p>
+                            <div class="gamb-directory-input">
+                                <input class="regular-text" id="gamb-local_dir" type="text" data-opt="local_dir" data-blocking-option="local_dir" aria-describedby="gamb-delivery-path-help gamb-delivery-path-status" value="<?php echo esc_attr($options['local_dir']); ?>">
+                                <span class="gamb-directory-check" data-destination-valid aria-hidden="true" hidden>&#10003;</span>
+                            </div>
+                            <div class="gamb-action-row gamb-directory-actions">
+                                <button type="button" class="button" data-destination-suggest>Usar pasta sugerida</button>
+                                <button type="button" class="button" data-destination-check>Verificar esta pasta</button>
+                                <button type="button" class="button" data-destination-create>Criar pasta informada</button>
+                            </div>
+                            <div id="gamb-delivery-path-status" class="gamb-directory-status" role="status" aria-live="polite" aria-atomic="true">
+                                <span class="gamb-badge" data-destination-result data-tone="neutral">Clique em Verificar esta pasta. Se ela não existir, use Criar pasta informada. Depois, salve a configuração.</span>
+                            </div>
                         </div>
                         <p class="gamb-callout" data-delivery-zip <?php if($options['delivery_method']!=='zip')echo 'hidden'; ?>>No modo ZIP, a pasta de publicação não é usada. Salve a configuração e execute a conversão; ao concluir, baixe o pacote gerado para publicar no outro servidor.</p>
                         <div class="gamb-form-grid">
