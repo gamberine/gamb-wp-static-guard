@@ -125,6 +125,7 @@ if ( ! function_exists( 'wp_remote_get' ) ) {
 }
 expect(\GambWPStaticGuard\Options::get_default_options()['generate_404'] === false, 'Instalações novas deixam o modelo 404 desmarcado por padrão.');
 $probe_fixture = $GLOBALS['fixture_options'];
+$probe_original_options = $options->get_all();
 try {
     $GLOBALS['fixture_options'] = array();
     expect(\GambWPStaticGuard\Options::reinstance()->get('generate_404') === false, 'Primeira inicialização não exige o 404 personalizado.');
@@ -135,6 +136,7 @@ try {
 } finally {
     $GLOBALS['fixture_options'] = $probe_fixture;
     $options = \GambWPStaticGuard\Options::reinstance();
+    foreach ($probe_original_options as $key => $value) { $options->set($key, $value); }
 }
 $saved_generate_404 = $options->get('generate_404');
 $options->set('generate_404', false);
