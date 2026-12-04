@@ -11,7 +11,7 @@ class Operation_Progress {
     private static $current = null;
     private static $last_write = 0.0;
     private static $last_control_read = 0.0;
-    const LABELS = array('export'=>'Publicação estática', 'single'=>'Publicação do conteúdo', 'settings'=>'Aplicação das configurações', 'diagnostics'=>'Diagnóstico da instalação', 'updates'=>'Consulta de atualizações', 'audit'=>'Auditoria HTML WordPress', 'publication-audit'=>'Auditoria HTML estático', 'destination-audit'=>'Auditoria defensiva', 'audit-connectors'=>'Conectores de auditoria', 'destination'=>'Verificação do destino', 'backup'=>'Cópia de segurança', 'backup-delete'=>'Exclusão da cópia de segurança');
+    const LABELS = array('static-import'=>'Importação de pacote estático', 'export'=>'Publicação estática', 'single'=>'Publicação do conteúdo', 'settings'=>'Aplicação das configurações', 'diagnostics'=>'Diagnóstico da instalação', 'updates'=>'Consulta de atualizações', 'audit'=>'Auditoria HTML WordPress', 'publication-audit'=>'Auditoria HTML estático', 'destination-audit'=>'Auditoria defensiva', 'audit-connectors'=>'Conectores de auditoria', 'destination'=>'Verificação do destino', 'backup'=>'Cópia de segurança', 'backup-delete'=>'Exclusão da cópia de segurança');
 
     private static function lock() {
         $handle = @fopen(get_temp_dir() . 'gamb-operation-' . md5(ABSPATH) . '.lock', 'c');

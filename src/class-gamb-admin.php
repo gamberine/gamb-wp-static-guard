@@ -622,6 +622,19 @@ class Admin_Controller
                         <p class="gamb-destination-summary" data-publication-location></p>
                         <div class="gamb-action-row"><button type="button" class="button" data-open-panel="files">Ver arquivos e localização</button><button type="button" class="button button-primary" data-open-panel="publication-audit">Ver auditoria da publicação</button><button type="button" class="button" data-open-panel="analysis">Entender alertas</button></div>
                         <div id="gamb-latest-zip-wrap"></div>
+                        <?php if (current_user_can('upload_files') && ($options['delivery_method'] ?? '') === 'local' && ($options['public_site_mode'] ?? '') === 'static' && !Plugin_State::paused()): ?>
+                        <section aria-labelledby="gamb-static-import-heading">
+                            <h2 id="gamb-static-import-heading">Recuperar a publicação por ZIP estático</h2>
+                            <p>Somente HTML passivo e CSS de um pacote preparado para este destino. A validação não escreve na pasta pública. Uma entrega válida não será substituída.</p>
+                            <form method="post" enctype="multipart/form-data" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                                <input type="hidden" name="action" value="gamb_import_static">
+                                <?php wp_nonce_field('gamb_import_static'); ?>
+                                <p><label for="gamb-static-package">Pacote ZIP</label> <input type="file" id="gamb-static-package" name="static_package" accept=".zip,application/zip" required></p>
+                                <p><label for="gamb-static-package-sha">SHA-256 obtido na validação (para publicar)</label> <input type="text" id="gamb-static-package-sha" name="reviewed_sha256" maxlength="64" autocomplete="off" spellcheck="false"></p>
+                                <div class="gamb-action-row"><button type="submit" class="button" name="import_mode" value="review">Validar pacote</button><button type="submit" class="button button-primary" name="import_mode" value="publish">Publicar pacote validado</button></div>
+                            </form>
+                        </section>
+                        <?php endif; ?>
                     </section>
                     <section class="gamb-panel" id="panel-activity" hidden>
                         <h2>Registro de atividades</h2>

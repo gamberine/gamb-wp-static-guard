@@ -78,10 +78,15 @@ final class Admin_Insights {
         $opts=Options::instance();try{$public_url=Static_Engine::get_instance()->public_base_url();}catch(\Throwable $error){$public_url='';} if(class_exists(Origin_Context::class))$public_url=Origin_Context::map($public_url); $info=array('public_url'=>$public_url,'environment'=>$opts->get('destination_environment','production'),'method'=>$opts->get('delivery_method'),'directory'=>$opts->get('local_dir',''),'processed_units'=>(int)$opts->get('last_export_files_count',0),'published_at'=>$opts->get('last_export_time',''),'files'=>array(),'count'=>0,'page'=>max(1,$page),'per_page'=>100,'inventory_available'=>false,'message'=>'O inventário será disponibilizado após uma entrega local com manifesto.');
         if ($info['method']!=='local') { $info['message']='Entrega em ZIP: consulte o pacote gerado. A listagem local não certifica o conteúdo do pacote.'; return $info; }
         $root=Publication_Destination::validate($info['directory'],$audit_read_only); if (is_wp_error($root)) { $info['message']=$root->get_error_message(); return $info; }
-        $manifest=trailingslashit($root).'.gamb-static-files.json';
-        if (!is_file($manifest)||is_link($manifest)||filesize($manifest)>2097152) { return $info; }
-        $paths=json_decode((string)file_get_contents($manifest),true);if (!is_array($paths)||count($paths)>20000) { return $info; }
+        try { $paths=Publication_View::file_list($root,$opts->get_all(),$imported); } catch (\RuntimeException $error) { return $info; }
+        if ($paths === null) {
+            $manifest=trailingslashit($root).'.gamb-static-files.json';
+            if (!is_file($manifest)||is_link($manifest)||filesize($manifest)>2097152) { return $info; }
+            $paths=json_decode((string)file_get_contents($manifest),true);
+            if (!is_array($paths)||count($paths)>20000) { return $info; }
+        }
         $info['inventory_available']=true; $info['message']='Inventário físico do manifesto da entrega local. As unidades processadas são contadas durante a execução e não equivalem ao número de arquivos físicos; tokens e cópias com extensão podem representar o mesmo recurso.';
+        if ($imported) { $info['message']='Inventário da entrega importada para recuperação. A origem WordPress não foi convertida.'; }
         $paths=array_values(array_filter($paths,static fn($p)=>is_string($p)&&strlen($p)<1024&&!preg_match('~[\x00-\x1f\\\\]|^(?:/|[A-Za-z]:)|(?:^|/)\.{1,2}(?:/|$)~',$p)));sort($paths);
         $info['count']=count($paths);$selected=$full?$paths:array_slice($paths,($info['page']-1)*100,100);
         foreach ($selected as $relative) {

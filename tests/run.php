@@ -47,6 +47,9 @@ require dirname( __DIR__ ) . '/src/class-gamb-installation-checks.php';
 require dirname( __DIR__ ) . '/src/class-gamb-dom-parser.php';
 require dirname( __DIR__ ) . '/src/class-gamb-static-sanitizer.php';
 require dirname( __DIR__ ) . '/src/class-gamb-static-auditor.php';
+require dirname( __DIR__ ) . '/src/class-gamb-static-import.php';
+require_once dirname( __DIR__ ) . '/src/class-gamb-publication-view.php';
+require_once dirname( __DIR__ ) . '/src/class-gamb-destination-audit.php';
 require dirname( __DIR__ ) . '/src/class-gamb-github-updater.php';
 function date_i18n( $format, $timestamp = null ) { return date( $format, $timestamp ?? time() ); }
 function size_format( $size ) { return $size . ' B'; }
@@ -210,4 +213,5 @@ $notify->invoke($instance, 'export', 12);
 expect($GLOBALS['fixture_sent_mail'][1][0] === 'editor@example.test', 'Respeitar endereço de notificação personalizado.');
 expect(str_contains($mail_options->get('archive_status_messages')[0]['message'], 'não conseguiu enviar'), 'Registrar falha de envio.');
 require __DIR__ . '/storage.php';
+require __DIR__ . '/static-import.php';
 echo $checks . " verificações independentes concluídas.\n";

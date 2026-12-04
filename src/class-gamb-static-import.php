@@ -1,0 +1,226 @@
+<?php
+declare(strict_types=1);
+namespace GambWPStaticGuard;
+if (!defined('ABSPATH')) { exit; }
+
+/** Recovery of an explicitly reviewed, passive HTML/CSS bundle. */
+final class Static_Import {
+    const OPTION = 'gamb_static_guard_imported_delivery';
+    const MAX_FILE = 2097152;
+    const MAX_BYTES = 33554432;
+    const MAX_ENTRIES = 1200;
+
+    public static function paths(string $root, string $base, string $environment): ?array {
+        $record = get_option(self::OPTION, array());
+        if (!is_array($record) || ($record['root'] ?? '') !== $root || ($record['base'] ?? '') !== $base || ($record['environment'] ?? '') !== $environment) { return null; }
+        $paths = $record['paths'] ?? null;
+        return is_array($paths) && in_array('index.html', $paths, true) && Publication_View::resolve($root, 'index.html') ? $paths : null;
+    }
+
+    public static function permitted_path(string $name): bool {
+        if (strlen($name) > 240 || preg_match('~^(?:wp-admin|wp-content|wp-includes|wp-json|monitor-version)(?:/|$)~iD', $name)) { return false; }
+        $parts = explode('/', $name);
+        foreach ($parts as $part) {
+            if (!preg_match('~^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$~D', $part) || preg_match('~(?:[.]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:[.]|$)|[.](?:php[0-9]*|phtml|phar|cgi|pl|asp|aspx|shtml|jsp)(?:[.]|$))~iD', $part)) { return false; }
+        }
+        return (bool) preg_match('~[.](?:html|css)$~D', $name);
+    }
+
+    private static function reject(string $message): void { throw new \DomainException($message); }
+
+    public static function inspect_document(string $name, string $content): void {
+        if ($content === '' || strpos($content, "\0") !== false || !preg_match('//u', $content) || preg_match('~<\\?(?:php\\b|=)|<%~i', $content)) {
+            self::reject('O pacote contém arquivo vazio, inválido ou com código de servidor.');
+        }
+        if (substr($name, -5) !== '.html') { return; }
+        if (Gamb_Static_Auditor::inspect($content, $name === 'index.html', true)) {
+            self::reject('Um documento não passou nos controles da auditoria de HTML.');
+        }
+        $doc = Gamb_DOM_Parser::parse($content);
+        foreach (Gamb_DOM_Parser::elements($doc) as $node) {
+            $tag = strtolower($node->tagName);
+            if (in_array($tag, array('script','iframe','frame','object','embed','form','base','svg','math'), true) || ($tag === 'meta' && Gamb_DOM_Parser::attribute($node, 'http-equiv') !== '')) {
+                self::reject('Este formato aceita somente HTML passivo e CSS. Remova scripts, formulários e conteúdo incorporado.');
+            }
+            foreach ($node->attributes ?? array() as $attr) {
+                $attribute = strtolower((string)$attr->nodeName);
+                $value = $attr->nodeValue;
+                $value = preg_replace('~[\\x00-\\x20]~', '', (string)$value);
+                if (strpos($attribute, 'on') === 0 || $attribute === 'srcdoc' || preg_match('~^(?:javascript|vbscript|data:text/html):?~i', (string)$value)) {
+                    self::reject('Um documento contém comportamento ativo não permitido.');
+                }
+            }
+        }
+        if ($name === 'index.html') {
+            $body = $doc->getElementsByTagName('body')->item(0);
+            if (!$body || trim($body->textContent) === '') { self::reject('A página inicial não tem conteúdo visível em texto.'); }
+        }
+    }
+
+    /** Validate first; no extractTo, uploads directory, server rules or archive-controlled destination. */
+    public static function review(string $path, string $base, string $environment): array {
+        if (!class_exists('ZipArchive') || !is_file($path) || filesize($path) > self::MAX_BYTES) {
+            self::reject('O ZIP precisa ter até 32 MiB e o PHP precisa da extensão ZIP.');
+        }
+        $zip = new \ZipArchive();
+        if (true !== $zip->open($path, \ZipArchive::CHECKCONS)) { self::reject('Não foi possível abrir um ZIP íntegro.'); }
+        try {
+            if ($zip->numFiles > self::MAX_ENTRIES) { self::reject('O ZIP excede o limite de 1.200 entradas.'); }
+            $result = array(); $seen = array(); $bytes = 0; $receipt = null;
+            for ($i = 0; $i < $zip->numFiles; ++$i) {
+                $item = $zip->statIndex($i);
+                if (!$item) { self::reject('Não foi possível conferir uma entrada do ZIP.'); }
+                $name = $item['name']; $lower = strtolower($name);
+                if (isset($seen[$lower])) { self::reject('O ZIP contém caminhos iguais ou conflitantes.'); }
+                $seen[$lower] = true;
+                if (!$zip->getExternalAttributesIndex($i, $os, $attr)) { self::reject('Não foi possível conferir o tipo de arquivo no ZIP.'); }
+                $type = ($attr >> 16) & 0170000;
+                if (substr($name, -1) === '/' && $item['size'] === 0 && ($os !== 3 || in_array($type, array(0, 0040000), true)) && self::permitted_path($name . 'validation.html')) { unset($seen[$lower]); continue; }
+                if ($os === 3 && $type !== 0 && $type !== 0100000) { self::reject('O pacote não aceita links nem entradas especiais.'); }
+                $bytes += $item['size'];
+                if (!$item['size'] || $item['size'] > self::MAX_FILE || $bytes > self::MAX_BYTES || !empty($item['encryption_method'])) { self::reject('Entrada fora dos limites de tamanho ou protegida por senha.'); }
+                if (!in_array($name, array(Publication_View::RECEIPT, '.htaccess', '_headers'), true) && !self::permitted_path($name)) { self::reject('O destino aceita apenas arquivos HTML e CSS; o ZIP contém outra extensão ou caminho não permitido.'); }
+                if ($name === '.htaccess' || $name === '_headers') { continue; } // Rules in exported ZIPs never reach the destination.
+                $content = $zip->getFromIndex($i, self::MAX_FILE + 1);
+                if (!is_string($content) || strlen($content) !== $item['size'] || sprintf('%08x', $item['crc']) !== hash('crc32b', $content)) { self::reject('Uma entrada do ZIP está incompleta ou corrompida.'); }
+                if ($name === Publication_View::RECEIPT) {
+                    if ($item['size'] > 16384) { self::reject('O metadado do pacote é inválido.'); }
+                    $receipt = json_decode($content, true);
+                    continue;
+                }
+                self::inspect_document($name, $content);
+                $result[$name] = $content;
+            }
+            if (!isset($result['index.html']) || !is_array($receipt) || ($receipt['public_url'] ?? '') !== $base || ($receipt['environment'] ?? '') !== $environment) {
+                self::reject('O pacote precisa incluir a home e o comprovante de exportação para a URL e o ambiente configurados.');
+            }
+            foreach ($result as $name => $content) {
+                for ($parent = dirname($name); $parent !== '.'; $parent = dirname($parent)) {
+                    if (isset($seen[strtolower($parent)])) { self::reject('Um arquivo do ZIP conflita com uma pasta.'); }
+                }
+            }
+            self::check_stylesheets($result, $base);
+            return $result;
+        } finally { $zip->close(); }
+    }
+
+    private static function check_stylesheets(array $files, string $base): void {
+        $prefix = rtrim((string)parse_url($base, PHP_URL_PATH), '/') . '/';
+        foreach ($files as $name => $content) {
+            if (substr($name, -5) !== '.html') { continue; }
+            foreach (Gamb_DOM_Parser::parse($content)->getElementsByTagName('link') as $link) {
+                $rel = strtolower(Gamb_DOM_Parser::attribute($link, 'rel'));
+                if (!in_array('stylesheet', preg_split('/\s+/', trim($rel)), true)) { continue; }
+                $href = trim(Gamb_DOM_Parser::attribute($link, 'href'));
+                if (strpos($href, $base) === 0) { $path = substr($href, strlen($base)); }
+                elseif (strpos($href, $prefix) === 0 && strpos($href, '//') !== 0) { $path = substr($href, strlen($prefix)); }
+                elseif ($href !== '' && !preg_match('~^(?:/|[a-z][a-z0-9+.-]*:)~i', $href)) { $path = dirname($name) . '/' . $href; }
+                else { self::reject('Uma folha de estilo aponta para fora do pacote.'); }
+                $path = rawurldecode((string)parse_url($path, PHP_URL_PATH)); $parts = array();
+                foreach (explode('/', $path) as $part) {
+                    if ($part === '' || $part === '.') { continue; }
+                    if ($part === '..') {
+                        if (!$parts) { self::reject('Uma folha de estilo aponta para fora do pacote.'); }
+                        array_pop($parts);
+                    } else { $parts[] = $part; }
+                }
+                $relative = implode('/', $parts);
+                if (!isset($files[$relative]) || substr($relative, -4) !== '.css') { self::reject('Uma folha de estilo referenciada não foi incluída no ZIP.'); }
+            }
+        }
+    }
+
+    public static function handle(): void {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !current_user_can('manage_options') || !current_user_can('upload_files')) {
+            wp_die('Acesso não autorizado.', '', array('response'=>403));
+        }
+        check_admin_referer('gamb_import_static');
+        $mode = $_POST['import_mode'] ?? '';
+        $file = $_FILES['static_package'] ?? array();
+        if (!in_array($mode, array('review','publish'), true) || !is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_string($file['tmp_name'] ?? null) || !is_uploaded_file($file['tmp_name'])) {
+            wp_die('Envie um pacote ZIP dentro do limite configurado no WordPress.', '', array('response'=>400,'back_link'=>true));
+        }
+        $settings = Options::instance()->get_all();
+        $digest = hash_file('sha256', $file['tmp_name']);
+        $approval = $_POST['reviewed_sha256'] ?? '';
+        if (!$digest || ($mode === 'publish' && (!is_string($approval) || !hash_equals($digest, strtolower(trim($approval)))))) {
+            wp_die('Valide este mesmo ZIP e informe o SHA-256 apresentado na validação.', '', array('response'=>400,'back_link'=>true));
+        }
+        $result = Operation_Progress::execute(null, 'static-import', static function () use ($settings, $file, $mode, $digest) {
+            try {
+                if (Plugin_State::paused() || ($settings['public_site_mode'] ?? '') !== 'static' || ($settings['delivery_method'] ?? '') !== 'local' || Publication_View::settings_error($settings) !== null) {
+                    self::reject('A recuperação requer o modo estático na URL principal e um destino local válido.');
+                }
+                $root = Publication_Destination::validate($settings['local_dir'] ?? '');
+                if (is_wp_error($root)) { return $root; }
+                $base = Destination_Audit::base(Static_Engine::resolve_public_base($settings));
+                $environment = $settings['destination_environment'] ?? 'production';
+                $files = self::review($file['tmp_name'], $base, $environment);
+                $key = 'gamb_static_review_' . get_current_user_id();
+                $approval = hash('sha256', $digest . '|' . $base . '|' . $environment . '|' . $root);
+                if ($mode === 'publish') {
+                    if (get_transient($key) !== $approval) { self::reject('Valide novamente o mesmo pacote para este destino. A validação expira em 20 minutos.'); }
+                    if (Publication_View::local_delivery_error($settings) === null) { self::reject('Já existe uma entrega válida. Este recurso não substitui uma publicação ativa.'); }
+                    self::publish($root, $base, $environment, $files);
+                    delete_transient($key);
+                    Static_Engine::log_activity('Entrega de recuperação importada e ativada: ' . count($files) . ' arquivos estáticos. A origem não foi convertida.');
+                } else { set_transient($key, $approval, 20 * MINUTE_IN_SECONDS); }
+                return array('success'=>true, 'files_count'=>count($files));
+            } catch (\DomainException $e) {
+                return new \WP_Error('static_import_rejected', $e->getMessage());
+            }
+        });
+        if (is_wp_error($result)) { wp_die(esc_html($result->get_error_message()), 'Importação de pacote estático', array('response'=>400, 'back_link'=>true)); }
+        $message = $mode === 'publish'
+            ? 'Pacote de recuperação ativado. Confira a home e a navegação pública.'
+            : 'Pacote validado. O destino não foi alterado. Para publicar, envie novamente o mesmo ZIP e informe este SHA-256 dentro de 20 minutos:';
+        $summary = '<p>' . esc_html($message) . '</p>' . ($mode === 'review' ? '<p><code>' . esc_html($digest) . '</code></p>' : '')
+            . '<p>' . esc_html((string)$result['files_count']) . ' arquivos HTML/CSS.</p><p><a href="' . esc_url(admin_url('admin.php?page=gamb-wp-static-guard')) . '">Voltar ao Static Guard</a></p>';
+        wp_die($summary, 'Importação de pacote estático', array('response'=>200));
+    }
+
+    /** Refuse to replace a valid delivery or overwrite any file. The option is the commit point. */
+    public static function publish(string $root, string $base, string $environment, array $files): void {
+        $created = array(); $folders = array(); $committed = false;
+        $cleanup = static function () use (&$created, &$folders, &$committed): void {
+            if ($committed) { return; }
+            foreach (array_reverse($created) as $file) { @unlink($file); }
+            foreach (array_reverse($folders) as $folder) { @rmdir($folder); }
+        };
+        register_shutdown_function($cleanup);
+        try {
+            foreach ($files as $relative => $content) {
+                $parts = explode('/', $relative);
+                $name = array_pop($parts); $dir = $root;
+                foreach ($parts as $part) {
+                    $dir .= '/' . $part;
+                    if (is_link($dir)) { self::reject('Uma pasta de destino não é segura.'); }
+                    if (!is_dir($dir)) {
+                        if (!@mkdir($dir, 0755)) { self::reject('Não foi possível preparar a pasta de destino.'); }
+                        $folders[] = $dir;
+                    }
+                    $real = realpath($dir);
+                    if ($real === false || wp_normalize_path($real) !== $dir) { self::reject('Uma pasta de destino não é segura.'); }
+                }
+                $file = $dir . '/' . $name;
+                if (is_link($file)) { self::reject('Um caminho do destino não é seguro.'); }
+                if (file_exists($file)) {
+                    if (!is_file($file) || filesize($file) !== strlen($content) || hash_file('sha256', $file) !== hash('sha256', $content)) { self::reject('Há um arquivo diferente no destino. Nenhum arquivo existente foi substituído.'); }
+                    continue;
+                }
+                $handle = @fopen($file, 'xb');
+                if (!$handle) { self::reject('Não foi possível criar um arquivo no destino.'); }
+                $created[] = $file;
+                $written = fwrite($handle, $content);
+                $closed = fclose($handle);
+                if ($written !== strlen($content) || !$closed) { self::reject('Não foi possível gravar o pacote completo.'); }
+            }
+            $record = array('root'=>$root, 'base'=>$base, 'environment'=>$environment, 'paths'=>array_keys($files), 'at'=>current_time('mysql'));
+            if (!update_option(self::OPTION, $record, false)) { self::reject('Não foi possível ativar a entrega importada.'); }
+            $committed = true;
+        } finally {
+            $cleanup();
+            $committed = true; // Prevent a second cleanup at normal request shutdown.
+        }
+    }
+}

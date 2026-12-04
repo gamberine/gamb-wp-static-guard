@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Plugin Name: Gamb WP Static Guard
  * Plugin URI: https://github.com/gamberine/gamb-wp-static-guard
  * Description: Exportação estática, publicação local, pesquisa no navegador e controles de exposição para WordPress.
- * Version: 5.6.2.6
+ * Version: 5.6.3
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Gamb
@@ -18,8 +18,8 @@ declare(strict_types=1);
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 define( 'GAMB_STATIC_WP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GAMB_STATIC_WP_URL', untrailingslashit( plugin_dir_url( __FILE__ ) ) );
-define( 'GAMB_STATIC_WP_VERSION', '5.6.2.6' );
-foreach ( array( 'storage', 'options', 'plugin-state', 'operation-progress', 'publication-status', 'version-monitor', 'dom-parser', 'static-sanitizer', 'static-auditor', 'github-updater', 'frontend-policy', 'guard-suite', 'backup-service', 'publication-destination', 'admin-insights', 'destination-audit', 'audit-connectors', 'origin-context', 'original-access', 'publication-view', 'static-engine', 'installation-checks', 'admin' ) as $module ) {
+define( 'GAMB_STATIC_WP_VERSION', '5.6.3' );
+foreach ( array( 'storage', 'options', 'plugin-state', 'operation-progress', 'publication-status', 'version-monitor', 'dom-parser', 'static-sanitizer', 'static-auditor', 'github-updater', 'frontend-policy', 'guard-suite', 'backup-service', 'publication-destination', 'admin-insights', 'destination-audit', 'audit-connectors', 'origin-context', 'original-access', 'publication-view', 'static-engine', 'static-import', 'installation-checks', 'admin' ) as $module ) {
     require_once GAMB_STATIC_WP_PATH . 'src/class-gamb-' . $module . '.php';
 }
 function gamb_wp_static_guard_activate() {
@@ -69,6 +69,7 @@ add_action( 'admin_post_gamb_download_backup', static function() {
     if ( ! $path || dirname( $path ) !== $dir || ! is_file( $path ) || is_link( $dir . DIRECTORY_SEPARATOR . $file ) ) { wp_die( 'Pacote não encontrado.' ); }
     gamb_wp_static_guard_download( $path, 'application/octet-stream' );
 } );
+add_action( 'admin_post_gamb_import_static', array( '\\GambWPStaticGuard\\Static_Import', 'handle' ) );
 add_action( 'admin_post_gamb_download_static_zip', static function() {
     if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'Acesso não autorizado.' ); }
     $file = isset( $_GET['file'] ) ? sanitize_file_name( wp_unslash( $_GET['file'] ) ) : '';

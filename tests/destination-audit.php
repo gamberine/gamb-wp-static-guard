@@ -1,7 +1,7 @@
 <?php
 use GambWPStaticGuard\Destination_Audit as Defensive;
 use GambWPStaticGuard\Audit_Connectors as Connectors;
-require dirname(__DIR__).'/src/class-gamb-destination-audit.php';
+require_once dirname(__DIR__).'/src/class-gamb-destination-audit.php';
 require dirname(__DIR__).'/src/class-gamb-audit-connectors.php';
 
 (function()use($options){
