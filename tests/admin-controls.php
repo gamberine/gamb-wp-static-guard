@@ -44,6 +44,15 @@ try {
     expect(!is_wp_error($result)&&!$result['custom']&&$result['url']===FlowOrigin::canonical(),'Switch padrão usa somente a origem canônica.');
     $request->params=array('use_search'=>false,'_destination_reviewed'=>true);$result=$controller->rest_save_settings($request);
     expect(!is_wp_error($result)&&!$result['destination_review_required']&&!$o->get('use_search'),'Salvar configuração confirma destino e persiste campos.');
+    $request->params=array('public_site_mode'=>'static');
+    $before=$GLOBALS['fixture_options'];$result=$controller->rest_save_settings($request);
+    expect(is_wp_error($result)&&$GLOBALS['fixture_options']===$before&&$o->get('public_site_mode')==='wordpress','Bloquear a troca antes da primeira entrega estática sem gravar configuração.');
+    file_put_contents($folder.'/index.html','home estática');
+    file_put_contents($folder.'/.gamb-static-files.json',json_encode(array('index.html')));
+    file_put_contents($folder.'/'.GambWPStaticGuard\Publication_View::RECEIPT,json_encode(array('public_url'=>FlowOrigin::canonical(),'environment'=>$o->get('destination_environment'))));
+    $result=$controller->rest_save_settings($request);
+    expect(!is_wp_error($result)&&$o->get('public_site_mode')==='static','Permitir troca explícita após uma entrega local válida.');
+    $o->set('public_site_mode','wordpress')->save();
     $request->params=array('paused'=>true,'confirmed'=>true);$request->nonce='invalid';expect(is_wp_error(FlowState::toggle($request))&&!FlowState::paused(),'Pausa exige nonce válido.');$request->nonce='test-rest-nonce';
     $GLOBALS['fixture_capabilities']=array('activate_plugins'=>false);expect(is_wp_error(FlowState::toggle($request))&&!FlowState::paused(),'Pausa exige permissão de ativação de plugins.');unset($GLOBALS['fixture_capabilities']);
     $request->params['confirmed']=false;expect(is_wp_error(FlowState::toggle($request))&&!FlowState::paused(),'Pausa cancelada não altera o estado.');$request->params['confirmed']=true;
@@ -59,5 +68,6 @@ try {
 } finally {
     $GLOBALS['fixture_options']=$stored;foreach($values as $key=>$value)FlowOptions::instance()->set($key,$value);
     unset($GLOBALS['fixture_capabilities'],$GLOBALS['fixture_manage_options']);
+    foreach (array('index.html','.gamb-static-files.json',GambWPStaticGuard\Publication_View::RECEIPT) as $file) { if (is_file($folder.'/'.$file)) unlink($folder.'/'.$file); }
     if(is_dir($folder))rmdir($folder);
 }
