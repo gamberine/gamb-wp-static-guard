@@ -2,9 +2,12 @@
 from pathlib import Path
 import hashlib
 import re
+import subprocess
+import sys
 import zipfile
 
 root = Path(__file__).resolve().parents[1]
+subprocess.run([sys.executable, str(root / "scripts/sync-release-docs.py")], check=True)
 version = re.search(r"Version:\s*([\d.]+)", (root / "gamb-wp-static-guard.php").read_text(encoding="utf-8")).group(1)
 logo = root / "assets/gamb-wp-static-guard-logo.svg"
 current_logo = logo.read_text(encoding="utf-8")
