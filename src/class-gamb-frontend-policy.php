@@ -103,13 +103,14 @@ class Frontend_Policy {
         $html = preg_replace_callback( '~\baria-label=(["\x27])(.*?)\1~is', static function( $match ) {
             return 'aria-label=' . $match[1] . str_replace( array( '-', '-', '&#8211;', '&#8212;', '&mdash;', '&ndash;' ), '-', $match[2] ) . $match[1];
         }, $html );
+        $html = $guard->rewrite_mediaelement_export_path( $html );
         $html = $guard->rewrite_wp_paths_to_tokens( $html );
         $guard->register_tokens_in_content( $html );
         if ( Options::instance()->get( 'guard_strict_static_html', true ) ) {
             $normalized = str_replace( '\\/', '/', html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
             if ( preg_match( '~/(?:wp-content|wp-includes|wp-admin|wp-json)(?:/|[?"\x27\s<])|wp-embed~i', $normalized ) ) {
                 if ( '' !== $source ) { Gamb_Static_Auditor::record_unresolved_reference( $source ); }
-                throw new \RuntimeException( 'A validação encontrou uma referência interna não resolvida. A entrega foi interrompida; consulte o registro e revise os recursos da origem.' );
+                throw new \RuntimeException( 'A validação encontrou uma referência interna não resolvida. A entrega foi interrompida; consulte o registro e revise os recursos da origem. Categorias: ' . implode( ', ', Gamb_Static_Auditor::unresolved_reference_kinds( $html ) ) . '.' );
             }
         }
         return Gamb_Static_Sanitizer::sanitize( $html );

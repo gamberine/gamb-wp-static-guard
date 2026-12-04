@@ -28,7 +28,7 @@ function trailingslashit( $path ) { return untrailingslashit( $path ) . '/'; }
 function wp_normalize_path( $path ) { return str_replace( '\\', '/', $path ); }
 function wp_parse_url( $url, $component = -1 ) { return parse_url( $url, $component ); }
 function esc_url( $url ) { return htmlspecialchars( $url, ENT_QUOTES, 'UTF-8' ); }
-function get_stylesheet() { return 'example'; }
+function get_stylesheet() { return $GLOBALS['fixture_theme_slug'] ?? 'example'; }
 function get_template() { return 'example'; }
 function get_stylesheet_directory() { return WP_CONTENT_DIR . '/themes/example'; }
 function get_template_directory() { return get_stylesheet_directory(); }
@@ -52,7 +52,7 @@ function date_i18n( $format, $timestamp = null ) { return date( $format, $timest
 function size_format( $size ) { return $size . ' B'; }
 function admin_url( $path ) { return 'https://example.test/wp-admin/' . $path; }
 function wp_create_nonce( $action ) { return 'test-nonce'; }
-function wp_json_encode( $value ) { return json_encode( $value ); }
+function wp_json_encode( $value, $flags = 0 ) { return json_encode( $value, $flags ); }
 class WP_Error { public $code; public $message; public $data; public function __construct($code='', $message='', $data=array()) { $this->code=$code; $this->message=$message; $this->data=$data; } public function get_error_message() { return $this->message; } }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
 $checks = 0;
