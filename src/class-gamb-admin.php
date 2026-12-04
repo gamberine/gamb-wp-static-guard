@@ -328,6 +328,12 @@ class Admin_Controller
         if(class_exists(Origin_Context::class)){$originError=Origin_Context::destination_error($candidate);if($originError)return new \WP_Error('invalid_origin',$originError,array('status'=>400));}
         $presentation=Publication_View::settings_error($candidate);
         if($presentation)return new \WP_Error('invalid_presentation',$presentation,array('status'=>400));
+        if (($candidate['public_site_mode'] ?? 'wordpress') === 'static' && $options->get('public_site_mode') !== 'static') {
+            $status = Publication_View::status($candidate);
+            if (!$status['ready']) {
+                return new \WP_Error('static_publication_not_ready', 'O WordPress continua na URL principal. Conclua e valide uma publicação completa neste destino antes de ativar o modo estático. ' . $status['message'], array('status' => 400));
+            }
+        }
         if ('' !== $new_token || $clear_token) {
             Gamb_GitHub_Updater::instance()->clear_cache();
             if (! Gamb_GitHub_Updater::instance()->set_token($clear_token ? '' : $new_token)) {
@@ -615,10 +621,10 @@ class Admin_Controller
                         <p class="gamb-callout" data-destination-review role="status">Confira e confirme o destino antes de converter. Alterações no destino exigem nova confirmação.</p>
                         <div class="gamb-callout gamb-project-mode">
                             <div class="gamb-project-row"><div><label class="gamb-field" for="gamb-public-site-mode">Conteúdo na URL principal da instalação</label>
-                            <select id="gamb-public-site-mode" data-opt="public_site_mode"><?php if(($options['public_site_mode']??'')==='wordpress'): ?><option value="wordpress" selected>WordPress legado : migrar para estático</option><?php endif; ?><option value="static" <?php selected($options['public_site_mode']??'static','static'); ?>>Publicação estática na URL principal</option></select></div>
+                            <select id="gamb-public-site-mode" data-opt="public_site_mode"><?php if(($options['public_site_mode']??'')==='wordpress'): ?><option value="wordpress" selected>WordPress na URL principal</option><?php endif; ?><option value="static" <?php selected($options['public_site_mode']??'static','static'); ?>>Publicação estática na URL principal</option></select></div>
                             <p>Endereço usado neste acesso  <a href="<?php echo esc_url(home_url('/')); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html(home_url('/')); ?></a></p></div>
                             <p data-public-site-status><?php echo esc_html(Publication_View::status()['message']); ?></p>
-                            <small>A publicação estática na URL principal exige entrega local e uma exportação completa. Use o acesso privado abaixo para conferir o WordPress original.</small>
+                            <small>Primeiro, salve o destino e conclua uma exportação completa com entrega local. Depois, selecione a publicação estática e salve. Após a troca, use o acesso privado para conferir o WordPress original.</small>
                         </div>
                         <fieldset class="gamb-origin-section"><legend>1. Endereço da publicação</legend>
                             <div class="gamb-url-editor"><div><label class="gamb-field" for="gamb-public-url">URL pública completa</label><input id="gamb-public-url" type="url" data-public-url <?php if(!self::public_url_status()['custom'])echo 'readonly'; ?> value="<?php echo esc_attr($saved_public_url?:Origin_Context::canonical()); ?>" placeholder="https://site.exemplo.org/portal/"></div>

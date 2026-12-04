@@ -85,7 +85,7 @@ class Options {
 			'refresh_local_integrity'          => true,
 			'disable_local_integrity'          => false, // Somente destinos cujo CDN/proxy transforma os bytes.
 			'destination_environment'          => 'production', // production | preview | homologation
-            'public_site_mode'                 => 'static', // Estático por padrão; perfis existentes são preservados.
+            'public_site_mode'                 => 'wordpress', // Preserva o site até a primeira entrega estática validada.
             'original_access_enabled'          => false,
             'original_access_expires_at'       => 0,
 			'require_local_dependencies'       => false,

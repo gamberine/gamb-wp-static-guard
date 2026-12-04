@@ -19,8 +19,8 @@ final class Publication_View {
         if(($settings['destination_url_type']??'')==='offline')return 'Use endereços relativos ao domínio ou absolutos para apresentar o estático na raiz.';
         return null;
     }
-    public static function status(): array {
-        $o=Options::instance()->get_all();$mode=$o['public_site_mode']??'wordpress';
+    public static function status(?array $settings = null): array {
+        $o=$settings??Options::instance()->get_all();$mode=$o['public_site_mode']??'wordpress';
         $result=array('mode'=>$mode,'ready'=>false,'url'=>home_url('/'),'message'=>'A URL principal apresenta o WordPress.');
         if($mode!=='static')return $result;
         $error=self::settings_error($o);$root=Publication_Destination::validate($o['local_dir']??'');
