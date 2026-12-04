@@ -7,8 +7,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 MONTHS = ("janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro").split()
-BEGIN = "<!-- release-notes:begin -->"
-END = "<!-- release-notes:end -->"
+RELEASE_SECTION = r'<section id="novidades" tabindex="-1">.*?</section>'
 
 
 def replace_one(source, pattern, replacement, description):
@@ -43,11 +42,9 @@ def render(root):
     for name in paths:
         file = root / name
         source = file.read_text(encoding="utf-8")
-        if source.count(BEGIN) != 1 or source.count(END) != 1 or source.index(BEGIN) >= source.index(END):
-            raise ValueError(f"{name}: marque uma única área de notas da versão.")
-        start = source.index(BEGIN) + len(BEGIN)
-        finish = source.index(END)
-        rendered = source[:start] + "\n" + content + "\n" + source[finish:]
+        if len(re.findall(RELEASE_SECTION, source, flags=re.S)) != 1:
+            raise ValueError(f"{name}: inclua uma única seção com id novidades.")
+        rendered = re.sub(RELEASE_SECTION, lambda _: content, source, count=1, flags=re.S)
         if name == paths[0]:
             rendered, count = re.subn(r"(?<=Versão )\d+\.\d+\.\d+", version, rendered)
             if not count:
