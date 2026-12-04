@@ -66,7 +66,7 @@ final class Gamb_Static_Auditor {
     public static function inspect(string $html, bool $home = false, bool $final = false): array {
         $normalized = str_replace('\\/', '/', html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         $rules = array(
-            'runtime_error' => '~\b(?:Fatal error|Uncaught (?:Error|Exception|TypeError)|Parse error|Warning:|Notice:|Deprecated:|WordPress database error|Stack trace:)~i',
+            'runtime_error' => '~\b(?:Fatal error|Uncaught (?:Error|Exception|TypeError)|Parse error|WordPress database error|Stack trace:|(?<![-.])(?:Warning|Notice|Deprecated)(?:</(?:b|strong)>\s*)?:)~i',
             'system_path' => '~(?:/var/www/|[A-Z]:\\\\|\.php\s+on\s+line\b)~i',
             'unprocessed_code' => '~<\?(?:php\b|=)|<!--\s*wp:~i',
             'sensitive_identifier' => '~\b(?:DB_PASSWORD|DB_USER|DB_HOST|DB_NAME|AUTH_KEY)\b|_wpnonce|admin-ajax\.php~i',
