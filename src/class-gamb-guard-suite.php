@@ -617,11 +617,16 @@ class Gamb_Security_Suite {
 		$plugin_basedir  = defined( "WP_PLUGIN_DIR" ) ? WP_PLUGIN_DIR : ( WP_CONTENT_DIR . "/plugins" );
 
 		$origin = untrailingslashit( home_url() );
-		$origin_prefix = "(?<![A-Za-z0-9_:/.-])(?:" . preg_quote( $origin, "#" ) . "|" . preg_quote( preg_replace( '~^https?:~', '', $origin ), "#" ) . "|" . preg_quote( (string) parse_url( $origin, PHP_URL_PATH ), "#" ) . ")?";
+		$origin_variants = array( $origin, preg_replace( '~^https?:~', '', $origin ), (string) parse_url( $origin, PHP_URL_PATH ) );
+		// O mesmo host/caminho em HTTP legado usa arquivos locais, nunca uma consulta externa.
+		if ( 'https' === parse_url( $origin, PHP_URL_SCHEME ) && null === parse_url( $origin, PHP_URL_PORT ) ) {
+			$origin_variants[] = 'http:' . substr( $origin, 6 );
+		}
+		$origin_prefix = "(?<![A-Za-z0-9_:/.-])(?:" . implode( '|', array_map( static fn( $variant ) => preg_quote( $variant, '#' ), $origin_variants ) ) . ")?";
 
 		if ( "" !== $stylesheet_slug ) {
 			$text = preg_replace_callback(
-				"#" . $origin_prefix . "/wp-content/themes/" . preg_quote( $stylesheet_slug, "#" ) . "/([^\"\x27\\s<>()\\\\]+)#i",
+				"#" . $origin_prefix . "/wp-content/themes/" . "(?:" . preg_quote( $stylesheet_slug, "#" ) . "|" . preg_quote( rawurlencode( $stylesheet_slug ), "#" ) . ")" . "/([^\"\x27\\s<>()\\\\]+)#i",
 				function ( $m ) use ( $theme_basedir ) {
 					$tok = $this->create_and_record_token( "t", $m[1], $theme_basedir );
 					return "" !== $tok ? home_url( "/v/" . $tok ) : $m[0];
@@ -632,7 +637,7 @@ class Gamb_Security_Suite {
 
 		if ( "" !== $template_slug && $template_slug !== $stylesheet_slug ) {
 			$text = preg_replace_callback(
-				"#" . $origin_prefix . "/wp-content/themes/" . preg_quote( $template_slug, "#" ) . "/([^\"\x27\\s<>()\\\\]+)#i",
+				"#" . $origin_prefix . "/wp-content/themes/" . "(?:" . preg_quote( $template_slug, "#" ) . "|" . preg_quote( rawurlencode( $template_slug ), "#" ) . ")" . "/([^\"\x27\\s<>()\\\\]+)#i",
 				function ( $m ) use ( $parent_basedir ) {
 					$tok = $this->create_and_record_token( "p", $m[1], $parent_basedir );
 					return "" !== $tok ? home_url( "/v/" . $tok ) : $m[0];
@@ -686,6 +691,24 @@ class Gamb_Security_Suite {
 		);
 
 		return $text;
+	}
+
+	/** MediaElement requires a directory URL for its own public runtime assets. */
+	public function rewrite_mediaelement_export_path( string $html ): string {
+		$relative = '/wp-includes/js/mediaelement/';
+		$core = realpath( self::get_base_dir_for_kind( 'c' ) );
+		$dir = $core ? realpath( $core . '/js/mediaelement' ) : false;
+		if ( ! $dir || ! is_dir( $dir ) || 0 !== strpos( wp_normalize_path( $dir ), trailingslashit( wp_normalize_path( $core ) ) ) ) {
+			return $html;
+		}
+		return (string) preg_replace_callback( '~("pluginPath"\s*:\s*)("(?:[^"\\\\]|\\\\.)*")~', function ( array $match ) use ( $relative, $dir ): string {
+			$url = json_decode( $match[2], true );
+			$expected = array( $relative, home_url( $relative ), (string) parse_url( home_url( $relative ), PHP_URL_PATH ) );
+			if ( ! in_array( $url, $expected, true ) ) { return $match[0]; }
+			$token = self::encrypt_token( 'c', 'js/mediaelement' );
+			$this->export_directories[$token] = $dir;
+			return $match[1] . wp_json_encode( home_url( '/v/d/' . $token . '/' ), JSON_UNESCAPED_SLASHES );
+		}, $html );
 	}
 
 	/** Re-register resources tokenized by the separate HTTP request serving a page. */

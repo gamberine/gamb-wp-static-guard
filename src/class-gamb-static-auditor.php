@@ -121,7 +121,15 @@ final class Gamb_Static_Auditor {
             self::$findings[] = array('severity' => 'CRITICAL', 'code' => $code, 'source' => self::safe_source($source),'stage'=>$final?'final':'origin');
         }
         self::save(false);
-        throw new \RuntimeException('CRITICAL: publicação bloqueada pelo auditor (' . implode(', ', $codes) . '). O destino foi preservado.');
+        $kinds = $final && in_array('unresolved_cms_reference', $codes, true) ? self::unresolved_reference_kinds($html) : array();
+        $detail = $kinds ? '; categorias: ' . implode(', ', $kinds) : '';
+        throw new \RuntimeException('CRITICAL: publicação bloqueada pelo auditor (' . implode(', ', $codes) . $detail . '). O destino foi preservado.');
+    }
+
+    public static function unresolved_reference_kinds(string $html): array {
+        $text = str_replace('\/', '/', html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        preg_match_all('~/(wp-content|wp-includes|wp-admin|wp-json)(?:/|[?"\x27\s<]|$)|(wp-embed|simply-static)~i', $text, $matches, PREG_SET_ORDER);
+        return array_values(array_unique(array_map(static fn(array $match): string => strtolower($match[1] ?: $match[2]), $matches)));
     }
 
     private static function safe_source(string $source): string {
