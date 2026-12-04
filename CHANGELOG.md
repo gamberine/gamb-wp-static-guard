@@ -2,6 +2,10 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.3 - 04/12/2026
+
+- Recuperação por ZIP de entrega HTML/CSS da mesma URL e ambiente: validação sem gravação pública, publicação separada pelo administrador e preservação de entregas válidas. O processo não consulta a origem WordPress nem afrouxa HTTPS.
+
 ## 5.6.2.6 - 04/12/2026
 
 - Exibe a orientacao da pasta de publicacao antes do campo e o resultado da validacao em uma etiqueta de estado abaixo dos botoes.

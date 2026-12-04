@@ -705,6 +705,7 @@ class Static_Engine {
 				}
 				$manifest = $this->update_local_manifest( $archive_dir, $local_dir, $scope );
 				if ( is_wp_error( $manifest ) ) { return $manifest; }
+				if ( 'export' === $scope && $opts->get( 'public_site_mode' ) === 'static' && Publication_View::file_list( $local_dir, $opts->get_all(), $imported ) !== null && ! $imported ) { delete_option( Static_Import::OPTION ); }
 				return array( "delivered" => "local", "path" => $local_dir, 'files' => $changed );
 			}
 		}

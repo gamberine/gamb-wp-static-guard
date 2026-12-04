@@ -1,5 +1,5 @@
 <?php
-require dirname(__DIR__).'/src/class-gamb-publication-view.php';
+require_once dirname(__DIR__).'/src/class-gamb-publication-view.php';
 use GambWPStaticGuard\Publication_View as View;
 (function()use($options){
     $settings=$options->get_all();$root=wp_normalize_path(sys_get_temp_dir()).'/gamb-view-'.bin2hex(random_bytes(6));mkdir($root);

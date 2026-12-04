@@ -25,7 +25,11 @@ final class Publication_View {
         if($mode!=='static')return $result;
         $error=self::settings_error($o) ?? self::local_delivery_error($o);
         if($error!==null){$result['message']=$error;return $result;}
-        $result['ready']=true;$result['message']='A URL principal apresenta os arquivos estáticos da última entrega. WordPress permanece disponível no admin e na captura assinada.';return $result;
+        $root=Publication_Destination::validate($o['local_dir']??'');
+        if (is_wp_error($root) || self::file_list($root,$o,$imported)===null) { return $result; }
+        $result['ready']=true;
+        $result['message']=$imported ? 'A URL principal apresenta uma entrega de recuperação importada. A origem WordPress não foi convertida.' : 'A URL principal apresenta os arquivos estáticos da última entrega. WordPress permanece disponível no admin e na captura assinada.';
+        return $result;
     }
     public static function local_delivery_error(array $o): ?string {
         if (($o['delivery_method']??'')!=='local') return 'O pacote ZIP não confirma publicação no destino.';
@@ -33,13 +37,28 @@ final class Publication_View {
         catch (\RuntimeException $error) { return $error->getMessage(); }
         $root=Publication_Destination::validate($o['local_dir']??'');
         if(is_wp_error($root)) return $root->get_error_message();
+        $native = self::native_delivery($root, $base, $o['destination_environment'] ?? 'production');
+        if (!is_string($native) || Static_Import::paths($root, $base, $o['destination_environment'] ?? 'production') !== null) { return null; }
+        return $native;
+    }
+    private static function native_delivery(string $root, string $base, string $environment) {
         $receipt=$root.'/'.self::RECEIPT;$manifest=$root.'/.gamb-static-files.json';
         if(!is_file($receipt)||is_link($receipt)||filesize($receipt)>16384||!is_file($manifest)||is_link($manifest)||filesize($manifest)>2097152){return 'Execute uma publicação completa para gerar uma entrega válida.';}
         $meta=json_decode((string)file_get_contents($receipt),true);
-        if(!is_array($meta)||($meta['public_url']??'')!==$base||($meta['environment']??'')!==($o['destination_environment']??'production')){return 'A entrega existente pertence a outro destino ou ambiente. Reexporte para o destino atual.';}
+        if(!is_array($meta)||($meta['public_url']??'')!==$base||($meta['environment']??'')!==$environment){return 'A entrega existente pertence a outro destino ou ambiente. Reexporte para o destino atual.';}
         $files=json_decode((string)file_get_contents($manifest),true);
         if(!is_array($files)||array_values($files)!==$files||count($files)>20000||!in_array('index.html',$files,true)||!self::resolve($root,'index.html')){return 'Home ou manifesto da entrega indisponível.';}
-        return null;
+        return $files;
+    }
+    public static function file_list(string $root, array $options, ?bool &$imported = null): ?array {
+        $imported = false;
+        $base = Destination_Audit::base(Static_Engine::resolve_public_base($options));
+        $environment = $options['destination_environment'] ?? 'production';
+        $native = self::native_delivery($root, $base, $environment);
+        if (is_array($native)) { return $native; }
+        $paths = Static_Import::paths($root, $base, $environment);
+        $imported = $paths !== null;
+        return $paths;
     }
     public static function resolve(string $root,string $relative): ?string {
         if($relative===''||strlen($relative)>2048||preg_match('~[\x00-\x20\\\\]|^/|(?:^|/)\.{1,2}(?:/|$)~',$relative))return null;
@@ -80,11 +99,13 @@ final class Publication_View {
         $status=self::status();
         if(!$status['ready']){self::headers(503,'text/plain');echo 'Publicação estática aguardando entrega válida. O painel administrativo permanece disponível.';exit;}
         $root=Publication_Destination::validate(Options::instance()->get('local_dir',''));
-        $manifest=json_decode((string)file_get_contents($root.'/.gamb-static-files.json'),true);
+        $manifest = self::file_list($root, Options::instance()->get_all(), $imported);
+        if ($manifest === null) { self::headers(503,'text/plain'); exit; }
         $candidate=self::candidate($uri,$homePath,$manifest);if($candidate===null)return;
         if(!in_array($_SERVER['REQUEST_METHOD']??'GET',array('GET','HEAD'),true)){self::headers(405,'text/plain');header('Allow: GET, HEAD');exit;}
         $file=in_array($candidate['path'],$manifest,true)?self::resolve($root,$candidate['path']):null;
         self::headers($file?$candidate['status']:404,$file?$candidate['mime']:'text/plain');
+        if ($imported) { header("Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"); }
         if(($_SERVER['REQUEST_METHOD']??'GET')==='HEAD')exit;
         if($file){if(class_exists(Origin_Context::class)&&in_array($candidate['mime'],array('text/html','application/json'),true)){echo Origin_Context::map((string)file_get_contents($file));}else{header('Content-Length: '.filesize($file));readfile($file);}}else{echo 'Página não encontrada.';}exit;
     }
