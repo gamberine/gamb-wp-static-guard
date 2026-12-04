@@ -896,3 +896,37 @@
 .gamb-admin [data-blocking-label][data-blocking-active="true"] { color: var(--gamb-danger, #b32d2e); }
 .gamb-admin .gamb-blocking-reason { display: block; font-weight: 600; margin-block-start: .25rem; }
 .gamb-admin .gamb-blocking-reason[hidden] { display: none; }
+
+/* Directory validation follows the same severity palette as the audit badges. */
+.gamb-admin #gamb-delivery-path-help { width: 100%; margin: 0; }
+.gamb-admin .gamb-directory-input { position: relative; min-width: 0; }
+.gamb-admin .gamb-directory-input input { width: 100%; box-sizing: border-box; padding-inline-end: 2.5rem; }
+.gamb-admin .gamb-directory-check {
+    position: absolute;
+    inset-inline-end: .8rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--gamb-success);
+    font-size: 1rem;
+    font-weight: 700;
+    pointer-events: none;
+}
+.gamb-admin .gamb-directory-check[hidden] { display: none; }
+.gamb-admin .gamb-directory-status .gamb-badge {
+    display: inline-flex;
+    margin: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+}
+.gamb-admin .gamb-directory-status .gamb-badge::before { flex: 0 0 4px; }
+.gamb-admin .gamb-directory-actions [data-destination-suggest] { --gamb-action-tone: var(--gamb-primary, #285784); }
+.gamb-admin .gamb-directory-actions [data-destination-check] { --gamb-action-tone: var(--gamb-warning); }
+.gamb-admin .gamb-directory-actions [data-destination-create] { --gamb-action-tone: var(--gamb-success); }
+.gamb-admin .gamb-directory-actions .button:not(:disabled) {
+    color: var(--gamb-action-tone);
+    border-color: currentColor;
+}
+.gamb-admin .gamb-directory-actions .button:not(:disabled):hover { background: #f1f5f9; }
