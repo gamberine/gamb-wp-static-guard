@@ -254,6 +254,23 @@ class Installation_Checks {
         return $run_if_missing && ( ! is_array( $report ) || ( $report['version'] ?? '' ) !== GAMB_STATIC_WP_VERSION ) ? self::run() : $report;
     }
 
+    /** Summarize observations only, without copying internal headers or response contents. */
+    public static function error_capture_detail( int $status, $context ): string {
+        if ( $status >= 300 && $status < 400 ) {
+            return '. A rota inexistente redirecionou. Revise as regras de redirecionamento do WordPress e da hospedagem.';
+        }
+        if ( 200 === $status && is_string($context) && 'front=0;error=1' === trim($context) ) {
+            return '. O WordPress reconheceu a página de erro, mas o código HTTP final deveria ser 404. Revise o tema, plugins e a hospedagem.';
+        }
+        if ( 404 !== $status ) {
+            return '. A captura esperava HTTP 404 real. Revise regras de redirecionamento, cache e o tratamento de páginas inexistentes na origem.';
+        }
+        if ( '' === $context || null === $context ) {
+            return '. O HTTP 404 chegou sem confirmação do WordPress. Verifique se cache ou proxy atende a consulta no lugar do WordPress ou remove a confirmação da captura.';
+        }
+        return '. O HTTP 404 chegou, mas o WordPress não confirmou a página de erro. Revise o roteamento e o modelo 404 da origem.';
+    }
+
     public static function run() {
         Operation_Progress::phase('diagnostics',1,4,0,1,'Verificando requisitos da instalação.');
         $checks = array(); $audit = new self();
@@ -272,13 +289,23 @@ class Installation_Checks {
         $add( 'post_types', 'ok', 'Tipos públicos disponíveis: ' . implode( ', ', $types ) . '.' );
         $add( 'first_export', 'ok', Options::instance()->get( 'first_full_export_completed', false ) ? 'Primeira publicação completa já concluída.' : 'A primeira publicação será completa; os outros escopos serão liberados após a entrega.' );
         if ( Options::instance()->get( 'auto_export', true ) && defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ) { $add( 'cron', 'warning', 'O agendador por visitas está desabilitado. A atualização automática requer agendador externo configurado.' ); }
-        foreach ( array( 'home' => home_url( '/' ), 'error' => home_url( '/gamb-static-guard-missing-page-404/' ) ) as $kind => $url ) {
+        $probe_urls = Frontend_Policy::capture_probe_urls();
+        if ( ! isset( $probe_urls['error'] ) ) {
+            $add( 'error', 'ok', 'Captura do modelo 404 não exigida: página 404 personalizada desativada para esta entrega.' );
+        }
+        foreach ( $probe_urls as $kind => $url ) {
             Operation_Progress::phase('diagnostics','home' === $kind ? 2 : 3,4,0,1,'Consultando a origem: ' . $kind . '.');
-            $response = wp_remote_get( $url, array( 'timeout' => 15, 'redirection' => 0, 'limit_response_size' => 2097152, 'headers' => array( 'X-Gamb-Static-Export' => Frontend_Policy::export_context_token() ) ) );
+            $args = array( 'timeout' => 15, 'redirection' => 0, 'limit_response_size' => 2097152, 'headers' => array( 'X-Gamb-Static-Export' => Frontend_Policy::export_context_token() ) );
+            $response = 'error' === $kind ? Frontend_Policy::request_error_capture( $url, $args ) : wp_remote_get( $url, $args );
             if ( is_wp_error( $response ) ) { $add( $kind, 'error', 'Não foi possível consultar a origem: ' . $kind . '. Verifique o acesso HTTP local.' ); continue; }
             $status = (int) wp_remote_retrieve_response_code( $response );
-            $valid = Static_Engine::get_instance()->capture_response_is_valid( $url, $status, wp_remote_retrieve_header( $response, 'x-gamb-static-context' ), 'error' === $kind );
-            $add( $kind, $valid ? 'ok' : 'error', ( 'home' === $kind ? 'Home' : 'Página de erro' ) . ': HTTP ' . $status . ( $valid ? ', contexto WordPress confirmado.' : ', contexto incompatível com a publicação.' ) );
+            $context = wp_remote_retrieve_header( $response, 'x-gamb-static-context' );
+            $valid = Static_Engine::get_instance()->capture_response_is_valid( $url, $status, $context, 'error' === $kind );
+            $detail = $valid ? ', contexto WordPress confirmado.' : ', contexto incompatível com a publicação.';
+            if ( 'error' === $kind && ! $valid ) {
+                $detail = self::error_capture_detail( $status, $context );
+            }
+            $add( $kind, $valid ? 'ok' : 'error', ( 'home' === $kind ? 'Home' : 'Página de erro' ) . ': HTTP ' . $status . $detail );
             $html = (string) wp_remote_retrieve_body( $response );
             if ( strlen( $html ) >= 2097152 ) { $audit->limited = true; }
             $audit->inspect_html( $html, $url );

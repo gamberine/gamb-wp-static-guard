@@ -496,17 +496,17 @@ class Static_Engine {
 	private function fetch_local_url_html( $url, $expected_404 = false ) {
 		$previous_display_errors = ini_get( 'display_errors' );
 		ini_set( 'display_errors', '0' );
-		try { $resp = wp_remote_get(
-			$url,
-			array(
+		try {
+            $args = array(
 				"timeout"   => 25,
 				"sslverify" => true,
 				"headers"   => array(
 					"User-Agent" => "Gamb-WP-Static-Guard/" . GAMB_STATIC_WP_VERSION,
 					'X-Gamb-Static-Export' => Frontend_Policy::export_context_token(),
 				),
-			)
-		); } finally { ini_set( 'display_errors', (string) $previous_display_errors ); }
+            );
+            $resp = $expected_404 ? Frontend_Policy::request_error_capture( $url, $args ) : wp_remote_get( $url, $args );
+        } finally { ini_set( 'display_errors', (string) $previous_display_errors ); }
 		if ( is_wp_error( $resp ) ) {
 			self::log_activity( 'Falha ao buscar ' . $url . ': ' . $resp->get_error_message() );
 			return '';

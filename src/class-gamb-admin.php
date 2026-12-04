@@ -681,7 +681,7 @@ class Admin_Controller
                                                                         continue;
                                                                     } ?><label class="gamb-setting"><input class="gamb-pt-checkbox" type="checkbox" value="<?php echo esc_attr($post_type->name); ?>" <?php checked((empty($options['post_types']) || in_array($post_type->name, (array) $options['post_types'], true))); ?>> <?php echo esc_html($post_type->label); ?></label><?php endforeach; ?>
                         </fieldset>
-                        <?php foreach (array('use_search' => 'Gerar índice de pesquisa local', 'fallback_404' => 'Usar página de erro de apoio em temas clássicos sem modelo 404', 'ensure_home_canonical' => 'Acrescentar canonical à Home exportada quando ausente', 'require_local_dependencies' => 'Interromper publicação com dependências externas identificadas ou inspeção incompleta', 'clear_directory_before_export' => 'Remover arquivos gerados obsoletos após publicação completa') as $key => $label) {
+                        <?php foreach (array('use_search' => 'Gerar índice de pesquisa local', 'generate_404' => 'Incluir página 404 personalizada na entrega', 'fallback_404' => 'Usar página de erro de apoio em temas clássicos sem modelo 404', 'ensure_home_canonical' => 'Acrescentar canonical à Home exportada quando ausente', 'require_local_dependencies' => 'Interromper publicação com dependências externas identificadas ou inspeção incompleta', 'clear_directory_before_export' => 'Remover arquivos gerados obsoletos após publicação completa') as $key => $label) {
                             $this->checkbox($key, $label, $options);
                         } ?>
                         <p class="gamb-help">A pesquisa local requer um campo de pesquisa no tema e JavaScript no navegador.</p>
@@ -806,7 +806,7 @@ class Admin_Controller
                         <div class="gamb-action-row"><button type="button" class="button button-primary" data-run-publication-audit>Auditar arquivos publicados</button><a class="button" data-report-download="publication">Baixar auditoria (JSON)</a></div><div data-audit-report="publication" aria-live="polite"></div>
                     </section>
                     <section class="gamb-panel" id="panel-origin-audit" hidden>
-                        <h2>Auditoria da origem</h2><p>Revalida a captura da Home e de uma página inexistente da origem. Não substitui a auditoria dos arquivos entregues nem verifica todas as páginas do site.</p>
+                        <h2>Auditoria da origem</h2><p>Revalida a captura da Home e, se a entrega incluir uma página 404 personalizada, também testa uma rota inexistente. Não substitui a auditoria dos arquivos entregues nem verifica todas as páginas do site.</p>
                         <div class="gamb-action-row"><button type="button" class="button button-primary" data-run-audit>Revalidar origem agora</button><a class="button" data-report-download="origin">Baixar auditoria (JSON)</a></div><div data-audit-report="origin" aria-live="polite"></div>
                     </section>
                     <section class="gamb-panel" id="panel-files" hidden>
