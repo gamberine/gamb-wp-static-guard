@@ -909,3 +909,14 @@
     line-height: 1.4;
     overflow-wrap: anywhere;
 }
+
+.gamb-admin [data-shortcode-picker] { margin-block: .5rem 1rem; }
+.gamb-admin .gamb-shortcode-controls,
+.gamb-admin .gamb-shortcode-tags { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .5rem; }
+.gamb-admin .gamb-shortcode-tag { border-radius: 1em; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.gamb-admin .gamb-shortcode-tag[aria-pressed="true"] {
+    color: #fff;
+    background: var(--gamb-accent, #3545a1);
+    border-color: var(--gamb-accent, #3545a1);
+    font-weight: 700;
+}
