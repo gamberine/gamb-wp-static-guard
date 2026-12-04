@@ -50,13 +50,13 @@ final class Publication_View {
         if(!is_array($files)||array_values($files)!==$files||count($files)>20000||!in_array('index.html',$files,true)||!self::resolve($root,'index.html')){return 'Home ou manifesto da entrega indisponível.';}
         return $files;
     }
-    public static function file_list(string $root, array $options, ?bool &$imported = null): ?array {
+    public static function file_list(string $root, array $options, ?bool &$imported = null, ?string &$profile = null): ?array {
         $imported = false;
         $base = Destination_Audit::base(Static_Engine::resolve_public_base($options));
         $environment = $options['destination_environment'] ?? 'production';
         $native = self::native_delivery($root, $base, $environment);
         if (is_array($native)) { return $native; }
-        $paths = Static_Import::paths($root, $base, $environment);
+        $paths = Static_Import::paths($root, $base, $environment, $profile);
         $imported = $paths !== null;
         return $paths;
     }
@@ -99,13 +99,13 @@ final class Publication_View {
         $status=self::status();
         if(!$status['ready']){self::headers(503,'text/plain');echo 'Publicação estática aguardando entrega válida. O painel administrativo permanece disponível.';exit;}
         $root=Publication_Destination::validate(Options::instance()->get('local_dir',''));
-        $manifest = self::file_list($root, Options::instance()->get_all(), $imported);
+        $manifest = self::file_list($root, Options::instance()->get_all(), $imported, $profile);
         if ($manifest === null) { self::headers(503,'text/plain'); exit; }
         $candidate=self::candidate($uri,$homePath,$manifest);if($candidate===null)return;
         if(!in_array($_SERVER['REQUEST_METHOD']??'GET',array('GET','HEAD'),true)){self::headers(405,'text/plain');header('Allow: GET, HEAD');exit;}
         $file=in_array($candidate['path'],$manifest,true)?self::resolve($root,$candidate['path']):null;
         self::headers($file?$candidate['status']:404,$file?$candidate['mime']:'text/plain');
-        if ($imported) { header("Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"); }
+        if ($imported) { header('Content-Security-Policy: ' . Static_Import::content_policy($profile ?? 'passive')); }
         if(($_SERVER['REQUEST_METHOD']??'GET')==='HEAD')exit;
         if($file){if(class_exists(Origin_Context::class)&&in_array($candidate['mime'],array('text/html','application/json'),true)){echo Origin_Context::map((string)file_get_contents($file));}else{header('Content-Length: '.filesize($file));readfile($file);}}else{echo 'Página não encontrada.';}exit;
     }
