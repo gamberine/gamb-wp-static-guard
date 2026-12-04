@@ -768,7 +768,15 @@
 .gamb-admin[data-unsaved=true] [data-settings-status] { color: #875400; font-weight: 600; }
 .gamb-admin[data-unsaved=true] .gamb-save-settings-btn { box-shadow: 0 0 0 2px #c48a28; }
 .gamb-plugin-control { margin-top: 12px; }
-.gamb-plugin-control > .button { width: 100%; }
+.gamb-plugin-control .gamb-plugin-switch {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px;
+    background: transparent; color: var(--gamb-text, #1d2327); white-space: normal; text-align: left;
+}
+.gamb-plugin-switch-track { position: relative; flex: 0 0 34px; height: 20px; border: 1px solid #50575e; background: #50575e; border-radius: 999px; }
+.gamb-plugin-switch-track::before { position: absolute; content: ""; inset-block-start: 2px; inset-inline-start: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.gamb-plugin-switch[aria-checked=true] .gamb-plugin-switch-track { background: #2271b1; border-color: #2271b1; }
+.gamb-plugin-switch[aria-checked=true] .gamb-plugin-switch-track::before { inset-inline-start: auto; inset-inline-end: 2px; }
+.gamb-plugin-switch:disabled .gamb-plugin-switch-track { opacity: .6; }
 .gamb-settings-footer .gamb-save-settings-btn { white-space: normal; max-width: 100%; line-height: 1.4; min-height: 36px; }
 .gamb-url-editor [data-public-url][readonly] { background: #f0f0f1; color: #52677f; cursor: not-allowed; }
 .gamb-workspace-ready .gamb-settings-footer .gamb-save-settings-btn { margin: 0; }

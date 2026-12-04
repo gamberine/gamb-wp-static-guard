@@ -370,13 +370,13 @@ class Admin_Controller
         }
         Gamb_Security_Suite::purge_page_caches();
         if (($params['_destination_reviewed'] ?? false) === true) { Publication_Destination::confirm_review(); }
-        return rest_ensure_response(array('success' => true,'destination_review_required'=>Publication_Destination::review_required()) + self::github_token_status());
+        return rest_ensure_response(array('success' => true,'destination_review_required'=>Publication_Destination::review_required(),'plugin_state'=>Plugin_State::status()) + self::github_token_status());
     }
     public static function public_url_status(): array
     {
         try { $url=Static_Engine::resolve_public_base(Options::instance()->get_all()); }
         catch (\RuntimeException $error) { $url=Origin_Context::canonical(); }
-        return array('url'=>$url,'custom'=>(bool)get_option(self::URL_MODE_OPTION,$url!==Origin_Context::canonical()),'default_url'=>Origin_Context::canonical(),'destination_review_required'=>Publication_Destination::review_required());
+        return array('url'=>$url,'custom'=>(bool)get_option(self::URL_MODE_OPTION,$url!==Origin_Context::canonical()),'default_url'=>Origin_Context::canonical(),'destination_review_required'=>Publication_Destination::review_required(),'plugin_state'=>Plugin_State::status());
     }
     public function rest_public_url($request)
     {
@@ -391,6 +391,7 @@ class Admin_Controller
     public function rest_start_export($request)
     {
         $result = Static_Engine::get_instance()->run_export(sanitize_key($request->get_param('type') ?: ''));
+        if (!empty($result['success'])) { $result['plugin_state'] = Plugin_State::status(); }
         return new \WP_REST_Response($result, empty($result['success']) ? 422 : 200);
     }
     public function rest_apply_single($request)
@@ -526,7 +527,7 @@ class Admin_Controller
                         </nav>
                     </details>
                     <details class="gamb-sidebox" name="gamb-sections">
-                        <summary><span>2. Guard/Segurança</span><button type="button" class="gamb-badge" data-section-badge="guard" aria-live="polite" title="<?php echo esc_attr($sections['guard']['message']); ?>" data-tone="<?php echo esc_attr($sections['guard']['tone']); ?>"><?php echo esc_html($sections['guard']['label']); ?></button></summary>
+                        <summary><span>2. Guard/Segurança</span></summary>
                         <nav class="gamb-admin-nav" aria-label="Controles de segurança">
                             <button type="button" class="button" data-tab="guard" aria-controls="panel-guard" aria-pressed="false">Controles de exposição</button>
                             <button type="button" class="button" data-tab="updates" aria-controls="panel-updates" aria-pressed="false">Atualizações do plugin</button>
@@ -536,7 +537,7 @@ class Admin_Controller
                         </nav>
                     </details>
                     <details class="gamb-sidebox gamb-analysis-box" name="gamb-sections">
-                        <summary><span>3. Análises e auditoria</span></summary>
+                        <summary><span>3. Análises e auditoria</span><button type="button" class="gamb-badge" data-section-badge="guard" aria-live="polite" title="<?php echo esc_attr($sections['guard']['message']); ?>" data-tone="<?php echo esc_attr($sections['guard']['tone']); ?>"><?php echo esc_html($sections['guard']['label']); ?></button></summary>
                         <nav class="gamb-admin-nav" aria-label="Análises e auditoria">
                             <?php foreach (array('destination-audit'=>'Auditoria','analysis'=>'Resumo e pendências','publication-audit'=>'Auditoria da publicação','origin-audit'=>'Auditoria da origem','diagnostics'=>'Diagnóstico da instalação','dependencies'=>'Dependências externas','files'=>'Arquivos publicados') as $tab=>$label) : ?>
                             <button type="button" class="button" data-tab="<?php echo esc_attr($tab); ?>" aria-controls="panel-<?php echo esc_attr($tab); ?>" aria-pressed="false"><?php echo esc_html($label); ?></button>
@@ -558,7 +559,13 @@ class Admin_Controller
                             <button type="button" class="button button-primary gamb-run-export-btn">Converter &amp; Publicar Agora</button>
                         </div>
                     </details>
-                    <div class="gamb-sidebox gamb-plugin-control"><button type="button" class="button gamb-state-btn" role="switch" aria-checked="<?php echo Plugin_State::paused()?'false':'true'; ?>" data-plugin-toggle <?php disabled(!current_user_can('activate_plugins')); ?>>Plugin <span data-plugin-label><?php echo Plugin_State::paused()?'pausado':'ativo'; ?></span></button><p class="gamb-help" data-plugin-message><?php echo esc_html(Plugin_State::status()['message']); ?></p></div>
+                    <?php $plugin_state = Plugin_State::status(); $plugin_admin = current_user_can('activate_plugins'); ?>
+                    <div class="gamb-sidebox gamb-plugin-control">
+                        <button type="button" class="button gamb-state-btn gamb-plugin-switch" role="switch" aria-label="Gamb WP Static Guard" aria-describedby="gamb-plugin-state-help" aria-checked="<?php echo $plugin_state['paused']?'false':'true'; ?>" data-plugin-toggle data-can-activate="<?php echo $plugin_admin?'true':'false'; ?>" <?php disabled(!$plugin_admin || !$plugin_state['can_toggle']); ?>>
+                            <span class="gamb-plugin-switch-track" aria-hidden="true"></span><span>Plugin <span data-plugin-label><?php echo $plugin_state['paused']?'pausado':'ativo'; ?></span></span>
+                        </button>
+                        <p id="gamb-plugin-state-help" class="gamb-help" role="status" data-plugin-message><?php echo esc_html($plugin_state['message']); ?></p>
+                    </div>
                 </aside>
                 <div class="gamb-content">
                     <section class="gamb-panel" id="panel-publication" aria-labelledby="gamb-publication-heading" hidden>

@@ -23,15 +23,23 @@ final class Publication_View {
         $o=$settings??Options::instance()->get_all();$mode=$o['public_site_mode']??'wordpress';
         $result=array('mode'=>$mode,'ready'=>false,'url'=>home_url('/'),'message'=>'A URL principal apresenta o WordPress.');
         if($mode!=='static')return $result;
-        $error=self::settings_error($o);$root=Publication_Destination::validate($o['local_dir']??'');
-        if($error||is_wp_error($root)){$result['message']=$error?:$root->get_error_message();return $result;}
-        $receipt=$root.'/'.self::RECEIPT;$manifest=$root.'/.gamb-static-files.json';
-        if(!is_file($receipt)||is_link($receipt)||filesize($receipt)>16384||!is_file($manifest)||is_link($manifest)||filesize($manifest)>2097152){$result['message']='Modo estático selecionado. Execute uma publicação completa para ativar a entrega na raiz.';return $result;}
-        $meta=json_decode((string)file_get_contents($receipt),true);
-        if(!is_array($meta)||($meta['public_url']??'')!==Destination_Audit::base(class_exists(Origin_Context::class)?Origin_Context::canonical():home_url('/'))||($meta['environment']??'')!==($o['destination_environment']??'production')){$result['message']='A entrega existente pertence a outro destino/ambiente. Reexporte antes de apresentar o estático.';return $result;}
-        $files=json_decode((string)file_get_contents($manifest),true);
-        if(!is_array($files)||array_values($files)!==$files||count($files)>20000||!in_array('index.html',$files,true)||!self::resolve($root,'index.html')){$result['message']='Home ou manifesto da entrega indisponível.';return $result;}
+        $error=self::settings_error($o) ?? self::local_delivery_error($o);
+        if($error!==null){$result['message']=$error;return $result;}
         $result['ready']=true;$result['message']='A URL principal apresenta os arquivos estáticos da última entrega. WordPress permanece disponível no admin e na captura assinada.';return $result;
+    }
+    public static function local_delivery_error(array $o): ?string {
+        if (($o['delivery_method']??'')!=='local') return 'O pacote ZIP não confirma publicação no destino.';
+        try { $base=Destination_Audit::base(Static_Engine::resolve_public_base($o)); }
+        catch (\RuntimeException $error) { return $error->getMessage(); }
+        $root=Publication_Destination::validate($o['local_dir']??'');
+        if(is_wp_error($root)) return $root->get_error_message();
+        $receipt=$root.'/'.self::RECEIPT;$manifest=$root.'/.gamb-static-files.json';
+        if(!is_file($receipt)||is_link($receipt)||filesize($receipt)>16384||!is_file($manifest)||is_link($manifest)||filesize($manifest)>2097152){return 'Execute uma publicação completa para gerar uma entrega válida.';}
+        $meta=json_decode((string)file_get_contents($receipt),true);
+        if(!is_array($meta)||($meta['public_url']??'')!==$base||($meta['environment']??'')!==($o['destination_environment']??'production')){return 'A entrega existente pertence a outro destino ou ambiente. Reexporte para o destino atual.';}
+        $files=json_decode((string)file_get_contents($manifest),true);
+        if(!is_array($files)||array_values($files)!==$files||count($files)>20000||!in_array('index.html',$files,true)||!self::resolve($root,'index.html')){return 'Home ou manifesto da entrega indisponível.';}
+        return null;
     }
     public static function resolve(string $root,string $relative): ?string {
         if($relative===''||strlen($relative)>2048||preg_match('~[\x00-\x20\\\\]|^/|(?:^|/)\.{1,2}(?:/|$)~',$relative))return null;

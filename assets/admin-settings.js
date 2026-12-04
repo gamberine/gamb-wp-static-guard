@@ -2,10 +2,10 @@
   'use strict';
   window.gambSettingsUI = function (api) {
     var root=api.root, baseline=new Map(), dirty=false, urlSaving=false;
-    var urlState=api.config.publicUrl, paused=api.config.pluginState.paused;
+    var urlState=api.config.publicUrl, pluginState=api.config.pluginState, paused=pluginState.paused;
     var reviewRequired=api.config.destinationReviewRequired;
     var publicInput=root.querySelector('[data-public-url]'), mode=root.querySelector('[data-use-project-url]');
-    var pluginButton=root.querySelector('[data-plugin-toggle]'), pluginAllowed=!pluginButton.disabled;
+    var pluginButton=root.querySelector('[data-plugin-toggle]'), pluginAllowed=pluginButton.dataset.canActivate==='true';
     var urlKeys=['destination_host','destination_scheme','relative_path'];
     function fields(){return Array.from(root.querySelectorAll('[data-opt],.gamb-pt-checkbox,[data-public-url]')).filter(function(f){return urlKeys.indexOf(f.dataset.opt)===-1;});}
     function value(f){return f.type==='checkbox'?f.checked:(f.dataset.opt==='github_update_token'&&f.disabled?'':f.value);}
@@ -20,13 +20,15 @@
       root.querySelector('[data-settings-footer]').hidden=!dirty&&!root.querySelector('.gamb-panel:not([hidden])[data-settings-panel]');
       root.querySelector('[data-destination-review]').hidden=!reviewRequired;
       root.querySelectorAll('.gamb-run-export-btn').forEach(function(b){b.disabled=busy||dirty||reviewRequired||paused;});
-      pluginButton.disabled=busy||!pluginAllowed;
+      pluginButton.disabled=busy||!pluginAllowed||!pluginState.can_toggle;
+      root.querySelector('[data-plugin-message]').textContent=pluginState.message;
       pluginButton.setAttribute('aria-checked',String(!paused));
       root.querySelector('[data-plugin-label]').textContent=paused?'pausado':'ativo';
       mode.disabled=busy;publicInput.readOnly=busy||!urlState.custom;
     }
+    function setPluginState(state){if(!state)return;pluginState=state;paused=state.paused;sync();}
     function renderUrl(state){
-      urlState=state;reviewRequired=state.destination_review_required;
+      urlState=state;reviewRequired=state.destination_review_required;setPluginState(state.plugin_state);
       publicInput.value=state.url;publicInput.defaultValue=state.url;publicInput.setCustomValidity('');
       mode.setAttribute('aria-checked',String(state.custom));
       root.querySelector('[data-public-url-mode]').textContent=state.custom?'ativada':'desativada';
@@ -57,7 +59,7 @@
       payload.post_types=Array.from(root.querySelectorAll('.gamb-pt-checkbox:checked')).map(function(f){return f.value;});
       payload._destination_reviewed=!root.querySelector('#panel-settings').hidden;
       return api.task('settings','settings',payload,function(status){
-        submitted.forEach(function(v,f){baseline.set(f,v);});reviewRequired=status.destination_review_required;
+        submitted.forEach(function(v,f){baseline.set(f,v);});reviewRequired=status.destination_review_required;setPluginState(status.plugin_state);
         return Promise.resolve(api.onSaved(status)).finally(function(){var token=root.querySelector('[data-opt=github_update_token]');if(token&&token.disabled)baseline.set(token,'');changed();});
       });
     }
@@ -65,14 +67,14 @@
     root.addEventListener('input',changed);root.addEventListener('change',changed);
     window.addEventListener('beforeunload',function(e){if(dirty){e.preventDefault();e.returnValue='';}});
     pluginButton.addEventListener('click',function(){
-      if(api.isBusy()||urlSaving)return;
+      if(pluginButton.disabled||api.isBusy()||urlSaving)return;
       if(dirty){root.querySelector('[data-settings-status]').textContent='Salve as alterações antes de alterar o estado do plugin.';return;}
       var message=paused?'Reativar as funções e proteções do Gamb WP Static Guard?':'Pausar temporariamente o Gamb WP Static Guard? O WordPress original poderá ficar público. Conversão, automação e proteções serão suspensas. O painel continuará disponível para reativar. Configurações e arquivos serão preservados.';
       if(!window.confirm(message))return;
-      api.task('settings','plugin-state',{paused:!paused,confirmed:true},function(state){paused=state.paused;root.querySelector('[data-plugin-message]').textContent=state.message;sync();api.reload();});
+      api.task('settings','plugin-state',{paused:!paused,confirmed:true},function(state){setPluginState(state);api.reload();});
     });
     if(window.ResizeObserver){var footer=root.querySelector('[data-settings-footer]');new ResizeObserver(function(){root.style.setProperty('--gamb-save-footer-height',footer.getBoundingClientRect().height+'px');}).observe(footer);}
     sync();
-    return {changed:changed,sync:sync,isDirty:function(){return dirty;},canExport:function(){if(dirty||reviewRequired||paused){api.select(root.querySelector('[data-tab=settings]'),false);sync();return false;}return true;}};
+    return {changed:changed,sync:sync,setPluginState:setPluginState,isDirty:function(){return dirty;},canExport:function(){if(dirty||reviewRequired||paused){api.select(root.querySelector('[data-tab=settings]'),false);sync();return false;}return true;}};
   };
 })();

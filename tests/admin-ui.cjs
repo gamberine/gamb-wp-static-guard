@@ -3,6 +3,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const source = fs.readFileSync(path.join(__dirname,'../assets/admin-ui.js'),'utf8');
+const markup=fs.readFileSync(path.join(__dirname,'../src/class-gamb-admin.php'),'utf8');
+assert.match(markup, /<summary><span>2\. Guard\/Segurança<\/span><\/summary>/, 'Guard contém os controles, sem duplicar o indicador');
+assert.match(markup, /<summary><span>3\. Análises e auditoria<\/span><button[^>]+data-section-badge="guard"/, 'Análises exibe o indicador de impedimento');
 const clock={window:{gambGuardData:{timezone:'America/Sao_Paulo'}},Intl,Date};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../assets/admin-insights.js'),'utf8'),clock);
 assert.equal(clock.window.gambAdminTime('2026-11-24T01:47:22+00:00'),'23/11/2026, 22:47:22 · America/Sao_Paulo');
@@ -15,7 +18,7 @@ function element(tag) {
 }
 const nodes={};
 for(const selector of ['[data-publication-badge]','[data-publication-message]','[data-section-badge="static"]','[data-section-badge="guard"]','[data-backup-list]','[data-update-status]','[data-token-badge]','#gamb-github-token','[data-remove-github-token]'])nodes[selector]=element('div');
-const publication={label:'Atualizado',tone:'success',message:'Entrega registrada.',sections:{static:{label:'Atenção',tone:'warning',message:'Diagnóstico com alerta.'},guard:{label:'Impedimento',tone:'error',message:'Auditoria reprovada.'}}};
+const publication={label:'Atualizado',tone:'success',message:'Entrega registrada.',sections:{static:{label:'Atenção',tone:'warning',message:'Diagnóstico com alerta.'},guard:{label:'Impedimento',tone:'error',message:'Auditoria reprovada.',target:'publication-audit'}}};
 const rows=[{filename:'fixture.sql',created_at:'23/11/2026',size_formatted:'1 MB',download_url:'https://example.test/download?file=fixture.sql'}];
 let confirmations=0,deletions=0,tokenRemovals=0,confirmToken=false;
 const context=vm.createContext({
@@ -35,6 +38,7 @@ for(const name of ['sectionBadges','publication','backups','githubTokenState','r
   assert.equal(nodes['[data-section-badge="static"]'].dataset.tone,'warning');
   assert.equal(nodes['[data-section-badge="guard"]'].textContent,'Impedimento');
   assert.equal(nodes['[data-section-badge="guard"]'].title,'Auditoria reprovada.');
+  assert.equal(nodes['[data-section-badge="guard"]'].dataset.target,'publication-audit');
   assert.equal(nodes['[data-publication-badge]'].textContent,'Atualizado');
   context.sectionBadges(undefined);
   publication.sections.guard={label:'Verificado',tone:'success',message:'Auditoria aprovada.'};

@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../assets/admin-settings.js'),'utf8');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
-function fixture(review=false){
+function fixture(review=false,pluginState={paused:false,can_toggle:true,message:"Ativo"}){
   const nodes={},calls=[],responses=[],events={},all=[];let busy=false,confirmed=false,reloads=0,ui;
   function element(props={}){const e=Object.assign({dataset:{},listeners:{},attributes:{},value:'',type:'text',disabled:false,hidden:false,textContent:'',readOnly:false,
     addEventListener(k,f){(this.listeners[k]??=[]).push(f);},setAttribute(k,v){this.attributes[k]=v;},setCustomValidity(v){this.validityMessage=v;},reportValidity(){return !this.validityMessage;},focus(){this.focused=true;},
@@ -12,14 +12,14 @@ function fixture(review=false){
   const pt=element({type:'checkbox',checked:true,value:'post'});
   const url=element({value:'https://example.test/site/',defaultValue:'https://example.test/site/'});
   all.push(field,path,token,pt,url);
-  const save=element(),exportButton=element(),panel=element(),mode=element(),plugin=element();
+  const save=element(),exportButton=element(),panel=element(),mode=element(),plugin=element({dataset:{canActivate:"true"}});
   Object.assign(nodes,{'[data-public-url]':url,'[data-use-project-url]':mode,'[data-plugin-toggle]':plugin,'#panel-settings':panel,'[data-opt=github_update_token]':token,'[data-tab=settings]':element()});
   for(const s of ['[data-settings-status]','[data-settings-footer]','[data-destination-review]','[data-plugin-label]','[data-public-url-mode]','[data-public-url-message]','[data-plugin-message]'])nodes[s]=element();
   const root={dataset:{},listeners:{},querySelector(s){if(s==='.gamb-panel:not([hidden])[data-settings-panel]')return panel.hidden?null:panel;assert(nodes[s],'Seletor ausente: '+s);return nodes[s];},
     querySelectorAll(s){if(s==='[data-opt],.gamb-pt-checkbox,[data-public-url]')return all;if(s==='.gamb-save-settings-btn')return [save];if(s==='.gamb-run-export-btn')return [exportButton];if(s==='.gamb-pt-checkbox:checked')return pt.checked?[pt]:[];throw Error(s);},
     addEventListener(k,f){(this.listeners[k]??=[]).push(f);},dispatchEvent(event){for(const f of this.listeners[event.type]||[])f(event);}};
   const context={window:{confirm:()=>confirmed,addEventListener:(k,f)=>events[k]=f},Map,Array,Promise,Event:class{constructor(type,options={}){this.type=type;Object.assign(this,options);}}};vm.runInNewContext(source,context);
-  const api={root,config:{publicUrl:{url:url.value,custom:false,default_url:url.value,destination_review_required:review},pluginState:{paused:false},destinationReviewRequired:review},isBusy:()=>busy,select:()=>{panel.hidden=false;},reload:()=>reloads++,onSaved:()=>{},
+  const api={root,config:{publicUrl:{url:url.value,custom:false,default_url:url.value,destination_review_required:review},pluginState,destinationReviewRequired:review},isBusy:()=>busy,select:()=>{panel.hidden=false;},reload:()=>reloads++,onSaved:()=>{},
     async task(kind,route,payload,done,onError){calls.push({kind,route,payload});busy=true;ui.sync();try{const response=await responses.shift();if(response instanceof Error)throw response;return await done(response);}catch(e){if(onError)onError(e);}finally{busy=false;ui.sync();}}};
   ui=context.window.gambSettingsUI(api);
   const click=async e=>{for(const f of e.listeners.click||[])f({});await flush();};
@@ -37,7 +37,15 @@ function fixture(review=false){
   f.responses.push({destination_review_required:false});await f.click(f.save);assert.equal(f.ui.isDirty(),false);
   f.url.value='https://failure.example.org/';f.responses.push(new Error('Falha controlada'));f.url.dispatchEvent({type:'change',bubbles:true});await flush();assert.equal(f.ui.isDirty(),true);assert.match(f.nodes['[data-public-url-message]'].textContent,/Falha controlada/);assert.equal(f.save.disabled,false);
   f.confirm(false);f.url.dispatchEvent({type:'change',bubbles:true});await flush();assert.equal(f.url.value,'https://other.example.org/');assert.equal(f.ui.isDirty(),false);
-  const previous=f.calls.length;await f.click(f.plugin);assert.equal(f.calls.length,previous,'Cancelar pausa preserva estado.');f.confirm(true);f.responses.push({paused:true,message:'Pausado'});await f.click(f.plugin);assert.equal(f.calls.at(-1).payload.confirmed,true);assert.equal(f.calls.at(-1).payload.paused,true);assert.equal(f.plugin.attributes['aria-checked'],'false');assert.equal(f.reloads(),1);
+  const previous=f.calls.length;await f.click(f.plugin);assert.equal(f.calls.length,previous,'Cancelar pausa preserva estado.');f.confirm(true);f.responses.push({paused:true,can_toggle:true,message:'Pausado'});await f.click(f.plugin);assert.equal(f.calls.at(-1).payload.confirmed,true);assert.equal(f.calls.at(-1).payload.paused,true);assert.equal(f.plugin.attributes['aria-checked'],'false');assert.equal(f.reloads(),1);
+  const pending=fixture(false,{paused:false,can_toggle:false,message:'Aguardando primeira publicação'});pending.confirm(true);
+  assert.equal(pending.plugin.disabled,true);assert.equal(pending.plugin.attributes['aria-checked'],'true');assert.equal(pending.exportButton.disabled,false);
+  await pending.click(pending.plugin);assert.equal(pending.calls.length,0,'Switch bloqueado não dispara pausa.');
+  pending.ui.setPluginState({paused:false,can_toggle:true,message:'Ativo'});assert.equal(pending.plugin.disabled,false,'Uma publicação concluída libera imediatamente o switch.');
+  const legacy=fixture(false,{paused:true,can_toggle:true,message:'Pausado'});legacy.confirm(true);
+  assert.equal(legacy.plugin.disabled,false);assert.equal(legacy.exportButton.disabled,true);
+  legacy.responses.push({paused:false,can_toggle:false,message:'Aguardando primeira publicação'});await legacy.click(legacy.plugin);
+  assert.equal(legacy.calls.at(-1).payload.paused,false);assert.equal(legacy.plugin.disabled,true);assert.equal(legacy.exportButton.disabled,false);
   const first=fixture(true);assert.equal(first.ui.canExport(),false);assert.equal(first.save.disabled,false);assert.match(first.save.textContent,/Confirmar destino/);first.responses.push({destination_review_required:false});await first.click(first.save);assert.equal(first.calls[0].payload._destination_reviewed,true);assert.equal(first.ui.canExport(),true);
   console.log('Alterações pendentes, autosave isolado, cancelamento, falha, edição concorrente, confirmação de destino e pausa aprovados.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

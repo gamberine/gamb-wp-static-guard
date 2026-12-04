@@ -56,6 +56,16 @@ try {
     $request->params=array('paused'=>true,'confirmed'=>true);$request->nonce='invalid';expect(is_wp_error(FlowState::toggle($request))&&!FlowState::paused(),'Pausa exige nonce válido.');$request->nonce='test-rest-nonce';
     $GLOBALS['fixture_capabilities']=array('activate_plugins'=>false);expect(is_wp_error(FlowState::toggle($request))&&!FlowState::paused(),'Pausa exige permissão de ativação de plugins.');unset($GLOBALS['fixture_capabilities']);
     $request->params['confirmed']=false;expect(is_wp_error(FlowState::toggle($request))&&!FlowState::paused(),'Pausa cancelada não altera o estado.');$request->params['confirmed']=true;
+    $o->set('first_full_export_completed',false);
+    expect(!FlowState::paused()&&!FlowState::status()['can_toggle'],'O plugin começa ativo e o switch bloqueado até a publicação.');
+    $denied=FlowState::toggle($request);
+    expect(is_wp_error($denied)&&$denied->code==='publication_required'&&!FlowState::paused(),'Não contornar a primeira publicação pelo REST, mesmo com artefatos copiados.');
+    $o->set('first_full_export_completed',true)->set('delivery_method','zip');
+    expect(!FlowState::status()['can_toggle'],'ZIP criado não confirma publicação no destino.');
+    $o->set('delivery_method','local')->set('destination_environment','preview');
+    expect(!FlowState::status()['can_toggle'],'A entrega de outro ambiente não libera a pausa.');
+    $o->set('destination_environment','production');
+    expect(FlowState::status()['can_toggle'],'A publicação completa válida libera o switch.');
     update_option(FlowOriginal::OPTION,array('enabled'=>true,'expires_at'=>time()+3600));
     $beforeOptions=$o->get_all();$result=FlowState::toggle($request);
     expect(!is_wp_error($result)&&FlowState::paused()&&!FlowOriginal::enabled(),'Pausar revoga o acesso privado e conserva painel.');
@@ -63,7 +73,9 @@ try {
     $o->save();expect(FlowState::paused(),'Gravação de opções antigas não desfaz a pausa independente.');
     expect(!$engine->run_export('export')['success'],'Impedir exportação por chamada direta durante pausa.');
     $request->params=array('enabled'=>true,'confirmed'=>true);expect(is_wp_error(FlowOriginal::toggle($request)),'Não habilitar acesso privado durante pausa.');
-    $request->params=array('paused'=>false,'confirmed'=>true);$result=FlowState::toggle($request);expect(!is_wp_error($result)&&!FlowState::paused(),'Reativar após confirmação preservando configurações.');
+    unlink($folder.'/index.html');
+    expect(FlowState::status()['can_toggle'],'Entrega indisponível não bloqueia a saída da pausa.');
+    $request->params=array('paused'=>false,'confirmed'=>true);$result=FlowState::toggle($request);expect(!is_wp_error($result)&&!FlowState::paused()&&!FlowState::status()['can_toggle'],'Reativar sem entrega e bloquear nova pausa até publicar.');
     $shield=WP_CONTENT_DIR.'/mu-plugins/gamb-static-origin-shield.php';expect(str_contains(file_get_contents($shield),'gamb_static_guard_paused'),'Proteção MU reconhece a pausa persistida.');
 } finally {
     $GLOBALS['fixture_options']=$stored;foreach($values as $key=>$value)FlowOptions::instance()->set($key,$value);
