@@ -45,6 +45,11 @@ final class Static_Import {
 
     public static function inspect_document(string $name, string $content, string $profile = 'passive'): void {
         $ext = pathinfo($name, PATHINFO_EXTENSION);
+        if ($profile === 'site' && $ext === '') { return; } // Byte-identical typed sibling required.
+        if ($profile === 'site' && $ext === 'pdf') {
+            if (!preg_match('~^%PDF-[12]\.[0-9]~', $content) || strpos(substr($content,-2048), '%%EOF') === false) { self::reject('PDF inválido.'); }
+            return;
+        }
         if ($profile === 'site' && !in_array($ext, array('html','css','js','mjs','json','svg'), true)) {
             if (preg_match('~<\?(?:php\s|=)~i', $content)) { self::reject('Arquivo com código de servidor.'); }
             return; // Non-text aliases still require an identical typed asset below.
@@ -125,7 +130,7 @@ final class Static_Import {
                 if (!$item['size'] || $item['size'] > $max_file || $bytes > $max || !empty($item['encryption_method'])) { self::reject('Entrada fora dos limites de tamanho ou protegida por senha.'); }
                 if (!in_array($name, array(Publication_View::RECEIPT, '.gamb-static-files.json', '.htaccess', '_headers'), true) && !self::permitted_path($name, $profile)) { self::reject($profile === 'site' ? 'O ZIP contém extensão ou caminho não permitido para um site estático.' : 'O destino aceita apenas arquivos HTML e CSS; o ZIP contém outra extensão ou caminho não permitido.'); }
                 if (in_array($name, array('.htaccess','_headers','.gamb-static-files.json'), true)) { continue; } // Rules in exported ZIPs never reach the destination.
-                $content = $zip->getFromIndex($i, $max_file + 1);
+                $content = $zip->getFromIndex($i, (int)$item['size'] + 1);
                 if (!is_string($content) || strlen($content) !== $item['size'] || sprintf('%08x', $item['crc']) !== hash('crc32b', $content)) { self::reject('Uma entrada do ZIP está incompleta ou corrompida.'); }
                 if ($name === Publication_View::RECEIPT) {
                     if ($item['size'] > 16384) { self::reject('O metadado do pacote é inválido.'); }

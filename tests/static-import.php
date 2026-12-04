@@ -46,6 +46,13 @@ if (class_exists('ZipArchive')) {
             $reject(static function() use ($zipPath,$base) { Import::review($zipPath,$base,'production','site'); }, 'Perfil confiável continua bloqueando envio POST.');
             expect(Import::permitted_path('v/'.str_repeat('t',124).'.pdf','site'), 'Alias do exportador aceita token longo apenas no escopo v.');
             expect(!Import::permitted_path('static/'.str_repeat('t',124).'.pdf','site'), 'Não aumenta o limite de nomes fora de v.');
+            $pdf = "%PDF-1.7\n1 0 obj\nendobj\n%%EOF";
+            $many = $files + array('v/document'=>$pdf,'v/document.pdf'=>$pdf);
+            for ($i=0;$i<75;$i++) { $many["static/theme-$i.css"]="body{color:black}"; }
+            $zip($many);
+            $before=memory_get_peak_usage();
+            expect(count(Import::review($zipPath,$base,'production','site'))===79, 'Aceita PDF e lote de recursos pequenos.');
+            expect(memory_get_peak_usage()-$before<10485760, 'ZIP não reserva o limite máximo por arquivo pequeno.');
             $zip($files);
             $review = Import::review($zipPath,$base,'production');
             expect(array_keys($review) === array('index.html','style.css'), 'Só HTML/CSS saem da revisão.');
