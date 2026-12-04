@@ -69,13 +69,29 @@
     }
     ['destination_host','relative_path','destination_scheme','delivery_method','local_dir'].forEach(function(key){root.querySelector('[data-opt="'+key+'"]').addEventListener('input',proposed);});
     proposed();
+    function explainDelivery(){
+      var method=root.querySelector('[data-opt=delivery_method]').value,local=method==='local';
+      var format=root.querySelector('[data-opt=destination_url_type]').value,environment=root.querySelector('[data-opt=destination_environment]').value;
+      root.querySelector('[data-delivery-local]').hidden=!local;root.querySelector('[data-delivery-zip]').hidden=local;
+      put('[data-delivery-format]',{relative:'Use para um site publicado em servidor. Os links usam caminhos como /noticias/ e acompanham o domínio de acesso.',absolute:'Os links incluem protocolo e domínio. Use quando precisarem apontar sempre para a URL pública definida no box 1.',offline:'Os links são calculados entre os arquivos HTML. Use em pacotes preparados para esse tipo de navegação e valide o resultado no destino.'}[format]);
+      put('[data-delivery-environment]',environment==='production'?'Para o site que será divulgado ao público. Mantém as regras de indexação da origem; não força a inclusão nos buscadores.':(environment==='preview'?'Para apresentar e revisar antes de publicar. ':'Para testar o funcionamento antes da publicação oficial. ')+'A cópia solicita aos buscadores que não a indexem. Isso não exige login nem torna o endereço privado.');
+      var staticMode=root.querySelector('[data-opt=public_site_mode]').value==='static',warning=root.querySelector('[data-delivery-warning]');
+      warning.hidden=!(staticMode&&(!local||format==='offline'));
+      warning.textContent=!local?'Esta instalação apresenta o estático na URL principal. Para manter essa apresentação, escolha Pasta neste servidor. O ZIP não ativa a entrega nesta instalação.':'Para apresentar o estático na URL principal, escolha Links do site ou URL completa.';
+      var purpose={production:'site oficial',preview:'demonstração',homologation:'testes'}[environment];
+      put('[data-delivery-summary]',(local?'Ao converter, os arquivos serão gravados '+(path.value.trim()?'na pasta '+path.value.trim()+'. ':'na pasta que você informar. '):'Ao converter, será gerado um ZIP para baixar. ')+'Finalidade: '+purpose+'. '+(local?'Verifique a pasta e salve a configuração antes de converter.':'Salve a configuração antes de converter.'));
+    }
+    ['delivery_method','destination_url_type','destination_environment','public_site_mode'].forEach(function(key){root.querySelector('[data-opt="'+key+'"]').addEventListener('change',explainDelivery);});
+    path.addEventListener('change',explainDelivery);
+    path.setAttribute('aria-describedby',((path.getAttribute('aria-describedby')||'')+' gamb-delivery-path-help').trim());
+    explainDelivery();
     function invalidate(){if(api.fieldsChanged)api.fieldsChanged();create.disabled=false;put('[data-destination-result]','Caminho alterado. Verifique ou crie a pasta antes de salvar.');}
     var publicInput=root.querySelector('[data-public-url]');
     function applyPublicUrl(){if(!publicInput)return;try{var u=new URL(publicInput.value);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.search||u.hash)throw Error('Informe uma URL HTTP/HTTPS completa, sem credenciais ou parâmetros.');publicInput.setCustomValidity('');hostField.value=u.host;scheme.value=u.protocol+'//';root.querySelector('[data-opt=relative_path]').value=u.pathname.replace(/^\/+|\/+$/g,'');proposed();}catch(error){publicInput.setCustomValidity(error.message);}}
     if(publicInput)publicInput.addEventListener('input',applyPublicUrl);
 
-    path.addEventListener('input',invalidate);root.querySelector('[data-destination-suggest]').addEventListener('click',function(){path.value=api.config.suggestedDirectory;invalidate();proposed();});
-    function destination(make){var requested=path.value;return api.task('destination','destination',{path:requested,create:make},function(d){if(path.value!==requested)return;path.value=d.path;if(api.fieldsChanged)api.fieldsChanged();proposed();put('[data-destination-result]',d.message+' Caminho: '+d.path);create.disabled=d.exists;},function(e){if(path.value===requested){create.disabled=false;put('[data-destination-result]','Pasta recusada: '+e.message);}});}
+    path.addEventListener('input',invalidate);root.querySelector('[data-destination-suggest]').addEventListener('click',function(){path.value=api.config.suggestedDirectory;invalidate();proposed();explainDelivery();});
+    function destination(make){var requested=path.value;return api.task('destination','destination',{path:requested,create:make},function(d){if(path.value!==requested)return;path.value=d.path;if(api.fieldsChanged)api.fieldsChanged();proposed();explainDelivery();put('[data-destination-result]',d.message+' Caminho: '+d.path);create.disabled=d.exists;},function(e){if(path.value===requested){create.disabled=false;put('[data-destination-result]','Pasta recusada: '+e.message);}});}
     root.querySelector('[data-destination-check]').addEventListener('click',function(){destination(false);});create.addEventListener('click',function(){destination(true);});
     root.querySelector('[data-run-publication-audit]').addEventListener('click',function(){api.task('publication-audit','publication-audit',{},function(){return refresh(1);});});
     root.querySelectorAll('[data-open-panel]').forEach(function(b){b.addEventListener('click',function(){var tab=root.querySelector('[data-tab="'+b.dataset.openPanel+'"]');api.select(tab,true);root.querySelector('#'+tab.getAttribute('aria-controls')).focus({preventScroll:true});});});
