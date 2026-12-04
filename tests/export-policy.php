@@ -35,6 +35,16 @@ if (!function_exists('current_user_can')) {
         $legal='/*! Copyright authors. MIT License. */';
         expect(str_contains($guard->sanitize_js_content($legal."\nconst sample=1;"),$legal),'Preservar avisos legais das bibliotecas.');
 
+        $options->set('destination_url_type','relative')->set('relative_path','site')->set('destination_host','example.test/site')->set('destination_scheme','https://');
+        $script = 'const re = /^#([^\/]+)$/i; const src = "/site/v/abc";';
+        expect(ExportEngine::rewrite_exported_js($script,'v/script.js') === $script,'Preservar modulo e expressoes regulares na mesma raiz.');
+        if ($fixture = getenv('GAMB_BROWSER_SCRIPT_FIXTURE')) {
+            $js = $guard->sanitize_js_content(file_get_contents($fixture));
+            $out = ExportEngine::rewrite_exported_js($js,'v/jquery.js');
+            expect($out === $js,'Preservar o JavaScript real das bibliotecas.');
+            file_put_contents(__DIR__.'/runtime/browser-boot-fixture.js',$out);
+        }
+
         if (class_exists('WP_HTML_Tag_Processor')) {
             $options->set('destination_url_type','relative')->set('relative_path','preview')->set('destination_host','preview.test')->set('destination_scheme','https://')->set('destination_environment','preview');
             $engine=ExportEngine::get_instance();

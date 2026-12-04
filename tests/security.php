@@ -50,7 +50,7 @@ expect(!str_contains($clean, 'wp-new-feature') && !str_contains($clean, 'wp-bloc
 expect(!str_contains($clean, 'speculationrules') && !str_contains($clean, '--wp--preset--') && str_contains($clean, '--brand:blue'), 'Remover estilos, regras e variáveis nativas preservando CSS próprio.');
 expect(!str_contains($clean, '<!--') && !str_contains($clean, 'sourceURL'), 'Remover todos os comentários HTML e anotações de origem.');
 expect(str_contains($clean, '14:00 - 16:00') && str_contains($clean, 'aria-label="A - B"'), 'Normalizar entidades nos textos e atributos.');
-expect(str_contains($clean, 'noopener noreferrer') && str_contains($clean, 'defer') && !str_contains($clean, '?ver='), 'Aplicar tabnabbing, defer e remoção de versão.');
+expect(str_contains($clean, 'noopener noreferrer') && !str_contains($clean, 'defer') && !str_contains($clean, '?ver='), 'Aplicar tabnabbing e preservar ordem de scripts com código inline.');
 expect(str_contains($clean, 'Educação') && !str_contains($clean, 'Educa&#'), 'Preservar Unicode nos blocos JavaScript com parser legado ou HTML5.');
 expect(!Auditor::inspect($clean, false, true), 'Aprovar HTML final sanitizado.');
 $options->set('sanitizer_style_whitelist', 'wp-approved');

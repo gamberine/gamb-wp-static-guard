@@ -766,7 +766,7 @@ class Gamb_Security_Suite {
 				} elseif ( "js" === $ext || "mjs" === $ext ) {
 					$raw_js   = (string) @file_get_contents( $src_path );
 					$clean_js = $this->sanitize_js_content( $raw_js );
-					$clean_js = Static_Engine::get_instance()->apply_url_replacement_mode( $clean_js, "v/" . $tok . ".js" );
+					$clean_js = Static_Engine::rewrite_exported_js( $clean_js, "v/" . $tok . ".js" );
 					Static_Engine::get_instance()->write_export_file( $v_dir . "/" . $tok . ".js", $clean_js );
 					Static_Engine::get_instance()->write_export_file( $v_dir . "/" . $tok, $clean_js );
 					$count++;
