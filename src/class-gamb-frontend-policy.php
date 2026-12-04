@@ -39,6 +39,25 @@ class Frontend_Policy {
     public static function export_context_token() {
         return hash_hmac( 'sha256', 'gamb-static-export-context', wp_salt( 'nonce' ) );
     }
+    public static function capture_probe_urls(): array {
+        $urls = array('home' => home_url('/'));
+        if (Options::instance()->get('generate_404', false)) {
+            $urls['error'] = home_url('/gamb-static-guard-missing-page-404/');
+        }
+        return $urls;
+    }
+
+    /** Probe the actual WordPress error page without reusing a public cached response. */
+    public static function request_error_capture(string $url, array $args = array()) {
+        $headers = $args['headers'] ?? array();
+        $headers['X-Gamb-Static-Export'] = self::export_context_token();
+        $headers['Cache-Control'] = 'no-cache, no-store, max-age=0';
+        $headers['Pragma'] = 'no-cache';
+        $args['headers'] = $headers;
+        $args['redirection'] = 0;
+        $separator = strpos($url, '?') === false ? '?' : '&';
+        return wp_remote_get($url . $separator . 'gamb_404_probe=' . bin2hex(random_bytes(12)), $args);
+    }
     public static function is_export_request() {
         $provided = $_SERVER['HTTP_X_GAMB_STATIC_EXPORT'] ?? '';
         return is_string( $provided ) && '' !== $provided && hash_equals( self::export_context_token(), $provided );
@@ -71,7 +90,7 @@ class Frontend_Policy {
     public static function asset_url( $url ) { if ( ! is_string( $url ) || '' === $url ) { return $url; } return ! is_admin() && Options::instance()->get( 'guard_active_on_live_site', true ) ? remove_query_arg( 'ver', $url ) : $url; }
 
     /** A exportação interrompe a entrega se ainda depender de uma rota interna não resolvida. */
-    public static function postprocess_html( $html ) {
+    public static function postprocess_html( $html, string $source = '' ) {
         $guard = Gamb_Security_Suite::get_instance();
         $html = preg_replace( '~<script\b[^>]*type=["\x27]speculationrules["\x27][^>]*>.*?</script>~is', '', $html );
         $html = preg_replace( '~<script\b[^>]*src=["\x27][^"\x27]*wp-embed[^"\x27]*["\x27][^>]*>.*?</script>~is', '', $html );
@@ -89,6 +108,7 @@ class Frontend_Policy {
         if ( Options::instance()->get( 'guard_strict_static_html', true ) ) {
             $normalized = str_replace( '\\/', '/', html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
             if ( preg_match( '~/(?:wp-content|wp-includes|wp-admin|wp-json)(?:/|[?"\x27\s<])|wp-embed~i', $normalized ) ) {
+                if ( '' !== $source ) { Gamb_Static_Auditor::record_unresolved_reference( $source ); }
                 throw new \RuntimeException( 'A validação encontrou uma referência interna não resolvida. A entrega foi interrompida; consulte o registro e revise os recursos da origem.' );
             }
         }

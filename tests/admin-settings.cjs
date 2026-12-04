@@ -7,26 +7,36 @@ function fixture(review=false,pluginState={paused:false,can_toggle:true,message:
     addEventListener(k,f){(this.listeners[k]??=[]).push(f);},setAttribute(k,v){this.attributes[k]=v;},setCustomValidity(v){this.validityMessage=v;},reportValidity(){return !this.validityMessage;},focus(){this.focused=true;},
     dispatchEvent(event){for(const f of this.listeners[event.type]||[])f(event);if(event.bubbles)root.dispatchEvent(event);}},props);return e;}
   const field=element({dataset:{opt:'use_search'},type:'checkbox',checked:true});
-  const path=element({dataset:{opt:'local_dir'},value:'/published'});
+  const path=element({dataset:{opt:'local_dir',blockingOption:'local_dir'},value:'/published'});
+  const required=element({dataset:{opt:'generate_404',blockingOption:'generate_404'},type:'checkbox',checked:false});
+  const blockingLabel=()=>element({children:[],querySelector(){return this.children.find(x=>x.className==='gamb-blocking-reason');},appendChild(x){this.children.push(x);}});
+  const pathLabel=blockingLabel(),requiredLabel=blockingLabel();
   const token=element({dataset:{opt:'github_update_token'},disabled:true});
   const pt=element({type:'checkbox',checked:true,value:'post'});
   const url=element({value:'https://example.test/site/',defaultValue:'https://example.test/site/'});
-  all.push(field,path,token,pt,url);
+  all.push(field,path,token,pt,url,required);
   const save=element(),exportButton=element(),panel=element(),mode=element(),plugin=element({dataset:{canActivate:"true"}});
-  Object.assign(nodes,{'[data-public-url]':url,'[data-use-project-url]':mode,'[data-plugin-toggle]':plugin,'#panel-settings':panel,'[data-opt=github_update_token]':token,'[data-tab=settings]':element()});
+  Object.assign(nodes,{'[data-public-url]':url,'[data-use-project-url]':mode,'[data-plugin-toggle]':plugin,'#panel-settings':panel,'[data-opt=github_update_token]':token,'[data-tab=settings]':element(),'[data-blocking-label="local_dir"]':pathLabel,'[data-blocking-label="generate_404"]':requiredLabel});
   for(const s of ['[data-settings-status]','[data-settings-footer]','[data-destination-review]','[data-plugin-label]','[data-public-url-mode]','[data-public-url-message]','[data-plugin-message]'])nodes[s]=element();
   const root={dataset:{},listeners:{},querySelector(s){if(s==='.gamb-panel:not([hidden])[data-settings-panel]')return panel.hidden?null:panel;assert(nodes[s],'Seletor ausente: '+s);return nodes[s];},
-    querySelectorAll(s){if(s==='[data-opt],.gamb-pt-checkbox,[data-public-url]')return all;if(s==='.gamb-save-settings-btn')return [save];if(s==='.gamb-run-export-btn')return [exportButton];if(s==='.gamb-pt-checkbox:checked')return pt.checked?[pt]:[];throw Error(s);},
+    querySelectorAll(s){if(s==='[data-opt],.gamb-pt-checkbox,[data-public-url]')return all;if(s==='.gamb-save-settings-btn')return [save];if(s==='.gamb-run-export-btn')return [exportButton];if(s==='[data-blocking-option]')return [path,required];if(s==='.gamb-pt-checkbox:checked')return pt.checked?[pt]:[];throw Error(s);},
     addEventListener(k,f){(this.listeners[k]??=[]).push(f);},dispatchEvent(event){for(const f of this.listeners[event.type]||[])f(event);}};
-  const context={window:{confirm:()=>confirmed,addEventListener:(k,f)=>events[k]=f},Map,Array,Promise,Event:class{constructor(type,options={}){this.type=type;Object.assign(this,options);}}};vm.runInNewContext(source,context);
+  const context={document:{createElement:()=>element()},window:{confirm:()=>confirmed,addEventListener:(k,f)=>events[k]=f},Map,Array,Promise,Event:class{constructor(type,options={}){this.type=type;Object.assign(this,options);}}};vm.runInNewContext(source,context);
   const api={root,config:{publicUrl:{url:url.value,custom:false,default_url:url.value,destination_review_required:review},pluginState,destinationReviewRequired:review},isBusy:()=>busy,select:()=>{panel.hidden=false;},reload:()=>reloads++,onSaved:()=>{},
     async task(kind,route,payload,done,onError){calls.push({kind,route,payload});busy=true;ui.sync();try{const response=await responses.shift();if(response instanceof Error)throw response;return await done(response);}catch(e){if(onError)onError(e);}finally{busy=false;ui.sync();}}};
   ui=context.window.gambSettingsUI(api);
   const click=async e=>{for(const f of e.listeners.click||[])f({});await flush();};
-  return {ui,nodes,field,path,token,pt,url,save,mode,plugin,exportButton,events,calls,responses,click,confirm:v=>confirmed=v,change:()=>root.dispatchEvent({type:'input'}),reloads:()=>reloads};
+  return {ui,nodes,field,path,required,pathLabel,requiredLabel,token,pt,url,save,mode,plugin,exportButton,events,calls,responses,click,confirm:v=>confirmed=v,change:target=>root.dispatchEvent({type:'input',target}),reloads:()=>reloads};
 }
 (async()=>{
   const f=fixture();assert.equal(f.save.disabled,true);assert.equal(f.ui.canExport(),true);
+  f.ui.setPublicationBlockers({generate_404:'A rota retornou HTTP 200.'});
+  assert.equal(f.required.attributes['aria-invalid'],'false','Não sinalizar um requisito opcional desligado.');
+  f.required.checked=true;f.change(f.required);assert.equal(f.required.attributes['aria-invalid'],'true');
+  assert.match(f.requiredLabel.children[0].textContent,/Impedimento.*HTTP 200/);
+  f.required.checked=false;f.change(f.required);assert.equal(f.requiredLabel.children[0].hidden,true);
+  f.ui.markPublicationError({code:'invalid_local',message:'Pasta inválida.'});assert.equal(f.path.attributes['aria-invalid'],'true');
+  f.path.value='/corrigido';f.change(f.path);assert.equal(f.path.attributes['aria-invalid'],'false');f.path.value='/published';f.change(f.path);
   f.field.checked=false;f.change();assert.equal(f.ui.isDirty(),true);assert.equal(f.save.disabled,false);assert.match(f.nodes['[data-settings-status]'].textContent,/não salvas/);assert.equal(f.exportButton.disabled,true);
   const unload={preventDefault(){this.prevented=true;}};f.events.beforeunload(unload);assert.equal(unload.prevented,true);
   let resolve;f.responses.push(new Promise(r=>resolve=r));await f.click(f.save);f.path.value='/another';f.change();resolve({destination_review_required:false});await flush();assert.equal(f.ui.isDirty(),true,'Edição durante gravação não é apagada.');

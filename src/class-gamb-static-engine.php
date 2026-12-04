@@ -186,7 +186,7 @@ class Static_Engine {
 				// Aplica camuflagem GUARD (tokenização /v/<token>, limpeza de comentários, sanitização DOM)
 				Gamb_Static_Auditor::assert_safe( $html, $url, untrailingslashit( $url ) === untrailingslashit( home_url( '/' ) ) );
 				$html = Installation_Checks::complete_document( $html, untrailingslashit( $url ) === untrailingslashit( home_url( '/' ) ), '404.html' === $rel_file );
-				$processed_html = Frontend_Policy::postprocess_html( $guard->cloak_html_content( $html ) );
+				$processed_html = Frontend_Policy::postprocess_html( $guard->cloak_html_content( $html ), $url );
 				$guard->register_tokens_in_content( $processed_html );
 				$dependency_audit->inspect_html( $processed_html, $url );
 
@@ -445,7 +445,7 @@ class Static_Engine {
 			}
 
 			// Página 404 estática
-			if ( $opts->get( "generate_404", true ) ) {
+			if ( $opts->get( "generate_404", false ) ) {
 				$add_url( home_url( "/gamb-static-guard-missing-page-404/" ), "404.html" );
 			}
 		}
@@ -496,17 +496,17 @@ class Static_Engine {
 	private function fetch_local_url_html( $url, $expected_404 = false ) {
 		$previous_display_errors = ini_get( 'display_errors' );
 		ini_set( 'display_errors', '0' );
-		try { $resp = wp_remote_get(
-			$url,
-			array(
+		try {
+            $args = array(
 				"timeout"   => 25,
 				"sslverify" => true,
 				"headers"   => array(
 					"User-Agent" => "Gamb-WP-Static-Guard/" . GAMB_STATIC_WP_VERSION,
 					'X-Gamb-Static-Export' => Frontend_Policy::export_context_token(),
 				),
-			)
-		); } finally { ini_set( 'display_errors', (string) $previous_display_errors ); }
+            );
+            $resp = $expected_404 ? Frontend_Policy::request_error_capture( $url, $args ) : wp_remote_get( $url, $args );
+        } finally { ini_set( 'display_errors', (string) $previous_display_errors ); }
 		if ( is_wp_error( $resp ) ) {
 			self::log_activity( 'Falha ao buscar ' . $url . ': ' . $resp->get_error_message() );
 			return '';

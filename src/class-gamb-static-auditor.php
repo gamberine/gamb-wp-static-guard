@@ -139,6 +139,18 @@ final class Gamb_Static_Auditor {
         update_option(self::$scope==='origin'?self::ORIGIN_OPTION:self::PUBLICATION_OPTION,$report,false);
         return $report;
     }
+    public static function record_unresolved_reference(string $source): void {
+        $code = 'unresolved_cms_reference';
+        $document = self::safe_source($source);
+        self::$controls[$code]['checked'] = (self::$controls[$code]['checked'] ?? 0) + 1;
+        self::$controls[$code]['failed'] = (self::$controls[$code]['failed'] ?? 0) + 1;
+        if (count(self::$records) < 5000) {
+            self::$records[] = array('source'=>$document, 'stage'=>'final', 'success'=>false, 'checks'=>1, 'failures'=>array($code));
+        }
+        if (count(self::$findings) < 100) {
+            self::$findings[] = array('severity'=>'CRITICAL', 'code'=>$code, 'source'=>$document, 'stage'=>'final');
+        }
+    }
     public static function processing_failure(): void {
         if (!self::$findings) { self::$findings[] = array('severity' => 'CRITICAL', 'code' => 'export_processing_failed', 'source' => 'export'); }
         self::save(false);
@@ -173,18 +185,21 @@ final class Gamb_Static_Auditor {
         if (!wp_next_scheduled('gamb_static_guard_post_update_audit')) { wp_schedule_single_event(time() + 10, 'gamb_static_guard_post_update_audit'); }
     }
     public static function revalidate(): void {
-        self::begin('origin',2);
+        $probe_urls = Frontend_Policy::capture_probe_urls();
+        $phases = count($probe_urls) + 1;
+        self::begin('origin', count($probe_urls));
         try {
-            foreach (array('home' => home_url('/'), 'error' => home_url('/gamb-static-guard-missing-page-404/')) as $kind => $url) {
-                Operation_Progress::phase('audit',$kind==='home' ? 1 : 2,3,0,1,'Auditando a origem: '.$kind.'.');
-                $response = wp_remote_get($url, array('timeout' => 25, 'redirection' => 0, 'limit_response_size' => 5242880, 'headers' => array('X-Gamb-Static-Export' => Frontend_Policy::export_context_token())));
+            foreach ($probe_urls as $kind => $url) {
+                Operation_Progress::phase('audit',$kind==='home' ? 1 : 2,$phases,0,1,'Auditando a origem: '.$kind.'.');
+                $args = array('timeout' => 25, 'redirection' => 0, 'limit_response_size' => 5242880, 'headers' => array('X-Gamb-Static-Export' => Frontend_Policy::export_context_token()));
+                $response = 'error' === $kind ? Frontend_Policy::request_error_capture($url, $args) : wp_remote_get($url, $args);
                 if (is_wp_error($response) || !Static_Engine::get_instance()->capture_response_is_valid($url, wp_remote_retrieve_response_code($response), wp_remote_retrieve_header($response, 'x-gamb-static-context'), 'error' === $kind)) { throw new \RuntimeException('Contexto da origem incompatível com a revalidação.'); }
                 $html = (string)wp_remote_retrieve_body($response);
                 self::assert_safe($html, $url, 'home' === $kind);
-                $html = Frontend_Policy::postprocess_html(Gamb_Security_Suite::get_instance()->cloak_html_content($html));
+                $html = Frontend_Policy::postprocess_html(Gamb_Security_Suite::get_instance()->cloak_html_content($html), $url);
                 self::assert_safe($html, $url, 'home' === $kind, true);
             }
-            Operation_Progress::phase('audit',3,3,0,1,'Consolidando os resultados da auditoria.');
+            Operation_Progress::phase('audit',$phases,$phases,0,1,'Consolidando os resultados da auditoria.');
             self::save(true);
         } catch (\Throwable $error) {
             if (!self::$findings) { self::$findings[] = array('severity' => 'CRITICAL', 'code' => 'revalidation_failed', 'source' => 'origin'); }
