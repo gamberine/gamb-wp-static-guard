@@ -2,6 +2,11 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.2.1 - 04/12/2026
+
+- Corrige o falso positivo de erro PHP em seletores CSS, como .btn-warning:hover.
+- Mantem o bloqueio de mensagens PHP reais, incluindo rotulos formatados em HTML.
+
 ## 5.6.2 — 04/12/2026
 
 - Mantém o WordPress na URL principal de instalações novas até existir uma entrega estática local válida e a troca ser confirmada.
