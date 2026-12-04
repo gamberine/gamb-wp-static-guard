@@ -2,6 +2,11 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.2.6 - 04/12/2026
+
+- Exibe a orientacao da pasta de publicacao antes do campo e o resultado da validacao em uma etiqueta de estado abaixo dos botoes.
+- Distingue as tres acoes por cor e confirma a pasta validada com um icone no campo, sem reaproveitar respostas de caminhos editados.
+
 ## 5.6.2.5 - 04/12/2026
 
 - Preserva o JavaScript de bibliotecas na entrega relativa no mesmo endereco.
