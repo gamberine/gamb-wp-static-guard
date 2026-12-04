@@ -2,6 +2,10 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.5 - 04/12/2026
+
+- Perfil confiável preserva filtros GET para páginas incluídas, ícones SVG e endereços mais longos de recursos do exportador, sem aceitar scripts inline, formulários de envio, PHP ou regras de servidor.
+
 ## 5.6.4 - 04/12/2026
 
 - Perfil opcional de importação para pacotes estáticos confiáveis com scripts locais, imagens, fontes e documentos; mantém o perfil passivo como padrão e não publica PHP nem regras de servidor. Exige capacidade de instalar plugins e publicar HTML sem filtragem.

@@ -17,7 +17,7 @@ final class Static_Import {
     }
     public static function content_policy(string $profile): string {
         $scripts = $profile === 'site' ? " script-src 'self'; connect-src 'self';" : '';
-        return "default-src 'none';" . $scripts . " style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+        return "default-src 'none';" . $scripts . " style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action " . ($profile === 'site' ? "'self'" : "'none'") . "; frame-ancestors 'none'";
     }
 
     public static function paths(string $root, string $base, string $environment, ?string &$profile = null): ?array {
@@ -32,7 +32,8 @@ final class Static_Import {
         if (strlen($name) > 240 || preg_match('~^(?:wp-admin|wp-content|wp-includes|wp-json|monitor-version)(?:/|$)~iD', $name)) { return false; }
         $parts = explode('/', $name);
         foreach ($parts as $part) {
-            if (!preg_match('~^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$~D', $part) || preg_match('~(?:[.]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:[.]|$)|[.](?:php[0-9]*|phtml|phar|cgi|pl|asp|aspx|shtml|jsp)(?:[.]|$))~iD', $part)) { return false; }
+            $safe_token = $profile === 'site' && preg_match('~^v/[A-Za-z0-9_-]{1,180}(?:[.][a-z0-9]{1,8})?$~D', $name);
+            if ((!$safe_token && !preg_match('~^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$~D', $part)) || preg_match('~(?:[.]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:[.]|$)|[.](?:php[0-9]*|phtml|phar|cgi|pl|asp|aspx|shtml|jsp)(?:[.]|$))~iD', $part)) { return false; }
         }
         $ext = pathinfo($name, PATHINFO_EXTENSION);
         if ($profile !== 'site') { return in_array($ext, array('html','css'), true); }
@@ -44,6 +45,11 @@ final class Static_Import {
 
     public static function inspect_document(string $name, string $content, string $profile = 'passive'): void {
         $ext = pathinfo($name, PATHINFO_EXTENSION);
+        if ($profile === 'site' && $ext === '') { return; } // Byte-identical typed sibling required.
+        if ($profile === 'site' && $ext === 'pdf') {
+            if (!preg_match('~^%PDF-[12]\.[0-9]~', $content) || strpos(substr($content,-2048), '%%EOF') === false) { self::reject('PDF inválido.'); }
+            return;
+        }
         if ($profile === 'site' && !in_array($ext, array('html','css','js','mjs','json','svg'), true)) {
             if (preg_match('~<\?(?:php\s|=)~i', $content)) { self::reject('Arquivo com código de servidor.'); }
             return; // Non-text aliases still require an identical typed asset below.
@@ -61,14 +67,17 @@ final class Static_Import {
         foreach (Gamb_DOM_Parser::elements($doc) as $node) {
             $tag = strtolower($node->tagName);
             $local_script = $tag === 'script' && $profile === 'site' && Gamb_DOM_Parser::attribute($node, 'src') !== '' && trim($node->textContent) === '';
-            if ((!$local_script && in_array($tag, array('script','iframe','frame','object','embed','form','base','svg','math'), true)) || ($tag === 'meta' && Gamb_DOM_Parser::attribute($node, 'http-equiv') !== '')) {
+            $trusted_control = $profile === 'site' && ($tag === 'form' || $tag === 'svg');
+            if ($profile === 'site' && $tag === 'form' && (!in_array(strtolower(Gamb_DOM_Parser::attribute($node, 'method')), array('','get'), true) || Gamb_DOM_Parser::attribute($node, 'target') !== '')) { self::reject('Apenas formulários GET sem destino externo são permitidos.'); }
+            if ($profile === 'site' && $tag === 'input' && !in_array(strtolower(Gamb_DOM_Parser::attribute($node,'type')), array('','text','search','checkbox','radio','hidden','submit','reset','button','date','month','number'), true)) { self::reject('Campo de formulário não permitido na entrega estática.'); }
+            if ((!$local_script && !$trusted_control && in_array($tag, array('script','iframe','frame','object','embed','form','base','svg','math','foreignobject','animate','animatetransform','set'), true)) || ($tag === 'meta' && Gamb_DOM_Parser::attribute($node, 'http-equiv') !== '')) {
                 self::reject('Este formato aceita somente HTML passivo e CSS. Remova scripts, formulários e conteúdo incorporado.');
             }
             foreach ($node->attributes ?? array() as $attr) {
                 $attribute = strtolower((string)$attr->nodeName);
                 $value = $attr->nodeValue;
                 $value = preg_replace('~[\\x00-\\x20]~', '', (string)$value);
-                if (strpos($attribute, 'on') === 0 || $attribute === 'srcdoc' || preg_match('~^(?:javascript|vbscript|data:text/html):?~i', (string)$value)) {
+                if (strpos($attribute, 'on') === 0 || in_array($attribute, array('srcdoc','formaction','formmethod','formtarget','formenctype'), true) || preg_match('~^(?:javascript|vbscript|data:text/html):?~i', (string)$value)) {
                     self::reject('Um documento contém comportamento ativo não permitido.');
                 }
             }
@@ -84,7 +93,8 @@ final class Static_Import {
         $doc = new \DOMDocument();
         if (!@$doc->loadXML($content, LIBXML_NONET) || !$doc->documentElement || $doc->documentElement->localName !== 'svg' || $doc->documentElement->namespaceURI !== 'http://www.w3.org/2000/svg') { self::reject('SVG inválido.'); }
         foreach ($doc->getElementsByTagName('*') as $node) {
-            if ($node->namespaceURI !== 'http://www.w3.org/2000/svg' || in_array(strtolower($node->localName), array('script','foreignobject','a','iframe','animate','animatetransform','set','style'), true)) { self::reject('SVG contém comportamento não permitido.'); }
+            if ($node->namespaceURI !== 'http://www.w3.org/2000/svg' || in_array(strtolower($node->localName), array('script','foreignobject','a','iframe','animate','animatetransform','set'), true)) { self::reject('SVG contém comportamento não permitido.'); }
+            if (strtolower($node->localName) === 'style' && preg_match('~@import|url\s*\(\s*[^#]|\\\\~i', $node->textContent)) { self::reject('Estilo SVG contém dependência externa.'); }
             foreach ($node->attributes ?? array() as $attr) {
                 $name = strtolower($attr->localName); $value = trim($attr->value);
                 if (strpos($name, 'on') === 0 || (($name === 'href' || $name === 'src') && !preg_match('~^#[A-Za-z0-9_.:-]+$~D', $value)) || preg_match('~(?:javascript:|@import|url\(\s*[^#])~i', $value)) {
@@ -120,7 +130,7 @@ final class Static_Import {
                 if (!$item['size'] || $item['size'] > $max_file || $bytes > $max || !empty($item['encryption_method'])) { self::reject('Entrada fora dos limites de tamanho ou protegida por senha.'); }
                 if (!in_array($name, array(Publication_View::RECEIPT, '.gamb-static-files.json', '.htaccess', '_headers'), true) && !self::permitted_path($name, $profile)) { self::reject($profile === 'site' ? 'O ZIP contém extensão ou caminho não permitido para um site estático.' : 'O destino aceita apenas arquivos HTML e CSS; o ZIP contém outra extensão ou caminho não permitido.'); }
                 if (in_array($name, array('.htaccess','_headers','.gamb-static-files.json'), true)) { continue; } // Rules in exported ZIPs never reach the destination.
-                $content = $zip->getFromIndex($i, $max_file + 1);
+                $content = $zip->getFromIndex($i, (int)$item['size'] + 1);
                 if (!is_string($content) || strlen($content) !== $item['size'] || sprintf('%08x', $item['crc']) !== hash('crc32b', $content)) { self::reject('Uma entrada do ZIP está incompleta ou corrompida.'); }
                 if ($name === Publication_View::RECEIPT) {
                     if ($item['size'] > 16384) { self::reject('O metadado do pacote é inválido.'); }
@@ -163,9 +173,11 @@ final class Static_Import {
                 $rel = strtolower(Gamb_DOM_Parser::attribute($link, 'rel'));
                 $css = $tag === 'link' && in_array('stylesheet', preg_split('/\s+/', trim($rel)), true);
                 $script = $tag === 'script' && $profile === 'site';
-                if (!$css && !$script) { continue; }
+                $form = $tag === 'form' && $profile === 'site';
+                if (!$css && !$script && !$form) { continue; }
                 if ($script && Gamb_DOM_Parser::attribute($link, 'onload') !== '') { self::reject('Eventos em script não são permitidos.'); }
-                $href = trim(Gamb_DOM_Parser::attribute($link, $script ? 'src' : 'href'));
+                $href = trim(Gamb_DOM_Parser::attribute($link, $script ? 'src' : ($form ? 'action' : 'href')));
+                if ($form && $href === '') { continue; }
                 if (strpos($href, $base) === 0) { $path = substr($href, strlen($base)); }
                 elseif (strpos($href, $prefix) === 0 && strpos($href, '//') !== 0) { $path = substr($href, strlen($prefix)); }
                 elseif ($href !== '' && !preg_match('~^(?:/|[a-z][a-z0-9+.-]*:)~i', $href)) { $path = dirname($name) . '/' . $href; }
@@ -179,6 +191,11 @@ final class Static_Import {
                     } else { $parts[] = $part; }
                 }
                 $relative = implode('/', $parts);
+                if ($form) {
+                    $route = ($relative === '' ? '' : $relative . '/') . 'index.html';
+                    if (!isset($files[$route]) && (!isset($files[$relative]) || substr($relative,-5) !== '.html')) { self::reject('O formulário GET precisa apontar para uma página do pacote.'); }
+                    continue;
+                }
                 $ext = $aliases[$relative] ?? pathinfo($relative, PATHINFO_EXTENSION);
                 if (!isset($files[$relative]) || !in_array($ext, $script ? array('js','mjs') : array('css'), true)) { self::reject('Uma folha de estilo ou script referenciado não foi incluído no ZIP.'); }
             }
