@@ -38,6 +38,14 @@ if (class_exists('ZipArchive')) {
             $reject(static function() use ($zipPath,$base) { Import::review($zipPath,$base,'production','site'); }, 'Não aceita configuração de servidor.');
             $zip($trusted + array('static/icon.svg'=>'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L4 4"/></svg>'));
             expect(isset(Import::review($zipPath,$base,'production','site')['static/icon.svg']), 'SVG passivo pode ser incluído.');
+            $filter='<form method="get" action="/site/"><input type="search" name="q"><button>Filtrar</button></form>';
+            $withFilter=array_replace($files,array('index.html'=>str_replace('</main>',$filter.'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L4 4"/></svg></main>',$html)));
+            $zip($withFilter);
+            expect(isset(Import::review($zipPath,$base,'production','site')['index.html']), 'Perfil confiável preserva um filtro GET local e ícone inline.');
+            $zip(array_replace($withFilter,array('index.html'=>str_replace('method="get"','method="post"',$withFilter['index.html']))));
+            $reject(static function() use ($zipPath,$base) { Import::review($zipPath,$base,'production','site'); }, 'Perfil confiável continua bloqueando envio POST.');
+            expect(Import::permitted_path('v/'.str_repeat('t',124).'.pdf','site'), 'Alias do exportador aceita token longo apenas no escopo v.');
+            expect(!Import::permitted_path('static/'.str_repeat('t',124).'.pdf','site'), 'Não aumenta o limite de nomes fora de v.');
             $zip($files);
             $review = Import::review($zipPath,$base,'production');
             expect(array_keys($review) === array('index.html','style.css'), 'Só HTML/CSS saem da revisão.');
