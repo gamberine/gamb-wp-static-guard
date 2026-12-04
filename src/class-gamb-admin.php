@@ -628,35 +628,45 @@ class Admin_Controller
                             <div class="gamb-original-settings"><button type="button" class="button gamb-state-btn" role="switch" aria-checked="<?php echo Original_Access::enabled()?'true':'false'; ?>" data-gamb-original-toggle>Acesso privado: <span data-gamb-original-state><?php echo Original_Access::enabled()?'Ativado':'Desativado'; ?></span></button><a class="button" data-gamb-original-open href="<?php echo Original_Access::enabled()?esc_url(Original_Access::url()):'#'; ?>" target="_blank" rel="noopener noreferrer" <?php if(!Original_Access::enabled())echo 'hidden'; ?>>Abrir WordPress original ↗</a></div>
                             <p data-gamb-original-message><?php echo esc_html(Original_Access::status()['message']); ?></p><p class="gamb-help">Exige confirmação, permissão administrativa e link da própria sessão. Expira em uma hora. A URL principal permanece estática e o admin mostra um alerta fixo.</p>
                         </fieldset>
-                        <h3>2. Entrega e ambiente</h3>
+                        <fieldset class="gamb-origin-section" id="gamb-delivery-section"><legend>2. Entrega e ambiente</legend>
+                        <p>Escolha onde o site será entregue. Depois, defina como os links funcionarão e se esta cópia já é para o público.</p>
                         <p class="gamb-help gamb-destination-address"><span data-proposed-url></span> <span data-saved-address hidden>Salvo: <a data-publication-url href="<?php echo esc_url($public_url); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html($public_url); ?></a></span></p>
-                        <div class="gamb-delivery-row">
-                        <div>
-                        <label class="gamb-field" for="gamb-delivery">Forma de entrega</label><select id="gamb-delivery" data-opt="delivery_method">
-                            <option value="local" <?php selected($options['delivery_method'], 'local'); ?>>Diretório local</option>
-                            <option value="zip" <?php selected($options['delivery_method'], 'zip'); ?>>Arquivo ZIP</option>
+                        <label class="gamb-field" for="gamb-delivery">Como entregar o site</label><select id="gamb-delivery" data-opt="delivery_method" aria-describedby="gamb-delivery-help">
+                            <option value="local" <?php selected($options['delivery_method'], 'local'); ?>>Pasta neste servidor</option>
+                            <option value="zip" <?php selected($options['delivery_method'], 'zip'); ?>>Baixar arquivo ZIP</option>
                         </select>
+                        <p class="gamb-help" id="gamb-delivery-help">Pasta neste servidor grava os arquivos diretamente no destino. ZIP prepara um pacote para baixar e levar a outro servidor.</p>
+                        <div data-delivery-local <?php if($options['delivery_method']==='zip')echo 'hidden'; ?>>
+                            <?php $this->input('local_dir', 'Pasta que receberá os arquivos do site', $options); ?>
+                            <p class="gamb-help" id="gamb-delivery-path-help">Informe um caminho do servidor, não uma URL. Use uma pasta exclusiva para a publicação; não use a raiz do WordPress. Para começar, use a pasta sugerida e verifique-a.</p>
+                            <div class="gamb-action-row"><button type="button" class="button" data-destination-suggest>Usar pasta sugerida</button><button type="button" class="button" data-destination-check>Verificar esta pasta</button><button type="button" class="button" data-destination-create>Criar pasta informada</button></div>
+                            <p data-destination-result role="status" aria-live="polite">Clique em Verificar esta pasta. Se ela não existir, use Criar pasta informada. Depois, salve a configuração.</p>
                         </div>
-                        <div><?php $this->input('local_dir', 'Diretório local dedicado à publicação', $options); ?><div class="gamb-action-row"><button type="button" class="button" data-destination-suggest>Usar sugestão</button><button type="button" class="button" data-destination-check>Verificar pasta</button><button type="button" class="button" data-destination-create>Criar pasta</button></div></div></div><p data-destination-result role="status" aria-live="polite">Verifique a pasta antes de salvar. Use Criar pasta se ela ainda não existir.</p><div class="gamb-form-grid">
+                        <p class="gamb-callout" data-delivery-zip <?php if($options['delivery_method']!=='zip')echo 'hidden'; ?>>No modo ZIP, a pasta de publicação não é usada. Salve a configuração e execute a conversão; ao concluir, baixe o pacote gerado para publicar no outro servidor.</p>
+                        <div class="gamb-form-grid">
                         <div>
-                        <label class="gamb-field" for="gamb-url-type">Formato dos endereços</label><select id="gamb-url-type" data-opt="destination_url_type">
-                            <option value="relative" <?php selected($options['destination_url_type'], 'relative'); ?>>Relativo ao domínio</option>
-                            <option value="absolute" <?php selected($options['destination_url_type'], 'absolute'); ?>>Absoluto</option>
-                            <option value="offline" <?php selected($options['destination_url_type'], 'offline'); ?>>Relativo ao arquivo</option>
-                        </select>
+                            <label class="gamb-field" for="gamb-url-type">Como os links serão gravados</label><select id="gamb-url-type" data-opt="destination_url_type" aria-describedby="gamb-delivery-format-help">
+                                <option value="relative" <?php selected($options['destination_url_type'], 'relative'); ?>>Links do site (recomendado)</option>
+                                <option value="absolute" <?php selected($options['destination_url_type'], 'absolute'); ?>>URL completa</option>
+                                <option value="offline" <?php selected($options['destination_url_type'], 'offline'); ?>>Links entre arquivos</option>
+                            </select>
+                            <p class="gamb-help" id="gamb-delivery-format-help" data-delivery-format>Links do site é a escolha usual para publicar em um servidor. As outras opções atendem destinos específicos.</p>
                         </div>
                         <input type="hidden" data-opt="relative_path" value="<?php echo esc_attr($options['relative_path']); ?>">
                         <input type="hidden" data-opt="destination_host" value="<?php echo esc_attr($options['destination_host']); ?>">
                         <input type="hidden" data-opt="destination_scheme" value="<?php echo esc_attr($options['destination_scheme']); ?>">
                         <div>
-                        <label class="gamb-field" for="gamb-environment">Ambiente do destino</label><select id="gamb-environment" data-opt="destination_environment">
-                            <option value="production" <?php selected($options['destination_environment'], 'production'); ?>>Produção : preservar indexação</option>
-                            <option value="preview" <?php selected($options['destination_environment'], 'preview'); ?>>Preview : noindex, nofollow</option>
-                            <option value="homologation" <?php selected($options['destination_environment'], 'homologation'); ?>>Homologação : noindex, nofollow</option>
-                        </select>
+                            <label class="gamb-field" for="gamb-environment">Finalidade desta publicação</label><select id="gamb-environment" data-opt="destination_environment" aria-describedby="gamb-delivery-environment-help">
+                                <option value="production" <?php selected($options['destination_environment'], 'production'); ?>>Site oficial (produção)</option>
+                                <option value="preview" <?php selected($options['destination_environment'], 'preview'); ?>>Demonstração (preview)</option>
+                                <option value="homologation" <?php selected($options['destination_environment'], 'homologation'); ?>>Testes (homologação)</option>
+                            </select>
+                            <p class="gamb-help" id="gamb-delivery-environment-help" data-delivery-environment>Use Site oficial para a versão que será divulgada. Demonstração e Testes solicitam aos buscadores que não indexem a cópia; o endereço continua acessível.</p>
                         </div>
                         </div>
-                        <p class="gamb-help">Para localhost, use HTTP e endereços relativos ao domínio. Em preview/homologação, a publicação recebe noindex. Instalações em subdomínio não podem publicar no domínio principal.</p>
+                        <p class="gamb-callout gamb-result-error" data-delivery-warning role="status" hidden></p>
+                        <p class="gamb-callout gamb-destination-address" data-delivery-summary role="status" aria-live="polite">Confira as escolhas, salve a configuração e depois use Converter &amp; Publicar Agora.</p>
+                        </fieldset>
                     </section>
                     <section class="gamb-panel" id="panel-conversion" data-settings-panel hidden>
                         <h2>Conteúdo e conversão</h2>

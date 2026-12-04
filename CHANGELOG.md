@@ -2,6 +2,13 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.1 — 03/12/2026
+
+- Entrega e ambiente com opções descritas em linguagem direta, explicações visíveis e resumo contextual.
+- Controles da pasta aparecem somente para entrega neste servidor; o caminho é preservado ao alternar para ZIP.
+- Orientação imediata para combinações incompatíveis com a apresentação estática e distinção entre indexação e acesso privado.
+- Manual oficial, ajuda dos campos e metadados atualizados.
+
 ## 5.6.0 — 03/12/2026
 
 - Destino e endereços abre primeiro e exige confirmação antes de conversões manuais, agendadas ou pela API.
