@@ -27,6 +27,9 @@ function wp_allowed_protocols() { return array('http', 'https', 'mailto'); }
 if (!function_exists('wp_kses_post')) { function wp_kses_post($text) { return strip_tags($text, '<p>'); } }
 function fixture_response($body, $status = 200, $headers = array()) { return array('body' => $body, 'response' => array('code' => $status), 'headers' => $headers); }
 
+expect(!in_array('runtime_error', Auditor::inspect('<style>.btn-warning:hover, .notice:focus, .is-deprecated:before { color: red }</style>'), true), 'Seletores CSS nao sao erros de PHP.');
+expect(in_array('runtime_error', Auditor::inspect('<style>.btn-warning:hover{color:red}</style><br><b>Warning</b>: include failed'), true), 'Warning PHP em HTML continua bloqueado mesmo com CSS.');
+expect(in_array('runtime_error', Auditor::inspect('<strong>Deprecated</strong>: dynamic property'), true), 'Rotulo PHP separado por tag continua bloqueado.');
 $cases = array('Fatal error: example', 'Uncaught Error: example', 'Parse error: example', 'Warning: example', 'Notice: example', 'Deprecated: example', 'WordPress database error', 'Stack trace:', '/var/www/example', 'C:\\private', 'file.php on line 2', '<?php echo 1;', '<?= 1 ?>', '<!-- wp:paragraph -->', 'DB_PASSWORD', 'DB_USER', 'DB_HOST', 'DB_NAME', 'AUTH_KEY', '_wpnonce', 'admin-ajax.php', 'realização não inferida', 'Documentos não fornecidos', 'TODO: example', 'FIXME: example', 'var_dump(1)', 'print_r(1)');
 foreach ($cases as $case) { expect(count(Auditor::inspect('<html><body>' . $case . '</body></html>')) > 0, 'Bloquear vazamento configurado: ' . $case); }
 expect(in_array('accidental_home_404', Auditor::inspect('<title>Página não encontrada</title>', true), true), 'Recusar título de erro na Home.');
