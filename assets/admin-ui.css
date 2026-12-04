@@ -896,3 +896,16 @@
 .gamb-admin [data-blocking-label][data-blocking-active="true"] { color: var(--gamb-danger, #b32d2e); }
 .gamb-admin .gamb-blocking-reason { display: block; font-weight: 600; margin-block-start: .25rem; }
 .gamb-admin .gamb-blocking-reason[hidden] { display: none; }
+
+/* Keep the dependency blocker below the checkbox label at any panel width. */
+.gamb-admin .gamb-setting[data-blocking-label="require_local_dependencies"][data-blocking-active="true"] {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: start;
+    row-gap: 0;
+}
+.gamb-admin .gamb-setting[data-blocking-label="require_local_dependencies"] > .gamb-blocking-reason {
+    grid-column: 2;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
