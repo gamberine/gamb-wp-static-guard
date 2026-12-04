@@ -609,6 +609,18 @@ class Static_Engine {
 		return strtr( $html, $canonicals );
 	}
 
+	/** Preserve executable JavaScript when this delivery does not move it. */
+	public static function rewrite_exported_js( string $js, string $rel_file ): string {
+		$home = home_url( '/' );
+		$target = self::resolve_public_base( Options::instance()->get_all() );
+		if ( 'relative' === Options::instance()->get( 'destination_url_type', 'relative' )
+			&& self::same_origin( $home, $target )
+			&& rtrim( (string) wp_parse_url( $home, PHP_URL_PATH ), '/' ) === rtrim( (string) wp_parse_url( $target, PHP_URL_PATH ), '/' ) ) {
+			return $js;
+		}
+		return self::get_instance()->apply_url_replacement_mode( $js, $rel_file );
+	}
+
 	public function write_export_file( $path, $contents ) {
 		Operation_Progress::checkpoint();
 		if ( false === @file_put_contents( $path, $contents ) ) {
@@ -659,7 +671,7 @@ class Static_Engine {
 			} elseif ( "js" === $ext || "mjs" === $ext ) {
 				$js = (string) @file_get_contents( $path );
 				$js = $guard->sanitize_js_content( $js );
-				$js = $this->apply_url_replacement_mode( $js, "static/ui/" . $rel );
+				$js = self::rewrite_exported_js( $js, "static/ui/" . $rel );
 				$skip_min = strpos( $rel, ".min.js" ) !== false;
 				foreach ( $js_excludes as $ex ) {
 					if ( "" !== $ex && stripos( $rel, $ex ) !== false ) {
@@ -874,6 +886,7 @@ class Static_Engine {
 	}
 
 	private function apply_defer_js( $html ) {
+		if ( Gamb_Static_Sanitizer::has_parser_time_scripts( Gamb_DOM_Parser::parse( $html ) ) ) { return $html; }
 		$excludes = array_filter( array_map( "trim", explode( "\n", (string) Options::instance()->get( "css_optimize_defer_js_excludes", "jquery" ) ) ) );
 		return preg_replace_callback(
 			"#<script\\b([^>]*\\bsrc=[\x27\"]([^\x27\"]+)[\x27\"][^>]*)></script>#i",

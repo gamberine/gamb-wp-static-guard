@@ -23,11 +23,22 @@ final class Gamb_Static_Sanitizer {
         }, $css);
     }
 
+    public static function has_parser_time_scripts(object $document): bool {
+        foreach ($document->getElementsByTagName('script') as $script) {
+            $type = strtolower(trim(Gamb_DOM_Parser::attribute($script, 'type')));
+            if (!$script->hasAttribute('src') && in_array($type, array('', 'text/javascript', 'application/javascript', 'text/ecmascript', 'application/ecmascript'), true) && trim($script->textContent) !== '') {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static function sanitize(string $html): string {
         $guard = Gamb_Security_Suite::get_instance();
         $html = $guard->rewrite_wp_paths_to_tokens($html);
         $document = Gamb_DOM_Parser::parse($html);
         $allowed = self::style_whitelist(); $origins = array();
+        $preserve_script_order = self::has_parser_time_scripts($document);
         $head = $document->getElementsByTagName('head')->item(0);
         foreach (Gamb_DOM_Parser::elements($document) as $element) {
             $tag = strtolower($element->tagName);
@@ -73,7 +84,7 @@ final class Gamb_Static_Sanitizer {
                                 $element->setAttribute('crossorigin', 'anonymous');
                             }
                         } else { throw new \RuntimeException('CRITICAL: dependência externa de script ou estilo sem HTTPS.'); }
-                    } elseif ('script' === $tag && !$element->hasAttribute('defer') && !$element->hasAttribute('async')) {
+                    } elseif (!$preserve_script_order && 'script' === $tag && !$element->hasAttribute('defer') && !$element->hasAttribute('async')) {
                         $element->setAttribute('defer', 'defer');
                     }
                 }

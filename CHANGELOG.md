@@ -2,6 +2,11 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.2.5 - 04/12/2026
+
+- Preserva o JavaScript de bibliotecas na entrega relativa no mesmo endereco.
+- Preserva a ordem original dos scripts quando a pagina tem codigo inline.
+
 ## 5.6.2.4 - 04/12/2026
 
 - Preserva o endpoint oficial rotativo do Turnstile na exportacao, sem fixar um hash que invalidaria o widget apos atualizacoes.
