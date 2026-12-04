@@ -23,11 +23,22 @@ final class Gamb_Static_Sanitizer {
         }, $css);
     }
 
+    public static function has_parser_time_scripts(object $document): bool {
+        foreach ($document->getElementsByTagName('script') as $script) {
+            $type = strtolower(trim(Gamb_DOM_Parser::attribute($script, 'type')));
+            if (!$script->hasAttribute('src') && in_array($type, array('', 'text/javascript', 'application/javascript', 'text/ecmascript', 'application/ecmascript'), true) && trim($script->textContent) !== '') {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static function sanitize(string $html): string {
         $guard = Gamb_Security_Suite::get_instance();
         $html = $guard->rewrite_wp_paths_to_tokens($html);
         $document = Gamb_DOM_Parser::parse($html);
         $allowed = self::style_whitelist(); $origins = array();
+        $preserve_script_order = self::has_parser_time_scripts($document);
         $head = $document->getElementsByTagName('head')->item(0);
         foreach (Gamb_DOM_Parser::elements($document) as $element) {
             $tag = strtolower($element->tagName);
@@ -66,12 +77,14 @@ final class Gamb_Static_Sanitizer {
                         $parts = wp_parse_url($absolute);
                         if (!empty($parts['host']) && strtolower($parts['scheme'] ?? '') === 'https') {
                             $origin = 'https://' . strtolower($parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : ''); $origins[$origin] = true;
-                            if (!('link' === $tag && strtolower($parts['host']) === 'fonts.googleapis.com')) {
+                            // Turnstile deve usar o endpoint oficial rotativo, sem proxy, cache ou hash fixo.
+                            $dynamic_turnstile = 'script' === $tag && $absolute === 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+                            if (!$dynamic_turnstile && !('link' === $tag && strtolower($parts['host']) === 'fonts.googleapis.com')) {
                                 if (!preg_match('/^(?:sha(?:256|384|512)-[A-Za-z0-9+\/=]+\s*)+$/D', Gamb_DOM_Parser::attribute($element, 'integrity'))) { $element->setAttribute('integrity', self::remote_integrity($absolute)); }
                                 $element->setAttribute('crossorigin', 'anonymous');
                             }
                         } else { throw new \RuntimeException('CRITICAL: dependência externa de script ou estilo sem HTTPS.'); }
-                    } elseif ('script' === $tag && !$element->hasAttribute('defer') && !$element->hasAttribute('async')) {
+                    } elseif (!$preserve_script_order && 'script' === $tag && !$element->hasAttribute('defer') && !$element->hasAttribute('async')) {
                         $element->setAttribute('defer', 'defer');
                     }
                 }
@@ -117,7 +130,12 @@ final class Gamb_Static_Sanitizer {
         $cached = get_transient($key);
         if (is_string($cached) && preg_match('/^sha384-[A-Za-z0-9+\/]{64}$/D', $cached)) { return $cached; }
         $response = wp_safe_remote_get($url, array('timeout' => 15, 'redirection' => 0, 'limit_response_size' => 5242881, 'headers' => array('Accept-Encoding' => 'identity')));
-        if (is_wp_error($response) || (int)wp_remote_retrieve_response_code($response) !== 200) { throw new \RuntimeException('CRITICAL: não foi possível conferir a integridade de um recurso externo.'); }
+        $status = is_wp_error($response) ? 0 : (int)wp_remote_retrieve_response_code($response);
+        if (200 !== $status) {
+            $host = strtolower((string)($parts['host'] ?? ''));
+            $detail = $status ? 'HTTP ' . $status : 'falha de transporte';
+            throw new \RuntimeException('CRITICAL: não foi possível conferir a integridade de um recurso externo (' . $host . '; ' . $detail . ').');
+        }
         $body = (string)wp_remote_retrieve_body($response);
         if ('' === $body || strlen($body) > 5242880) { throw new \RuntimeException('CRITICAL: recurso externo vazio ou acima do limite de 5 MiB.'); }
         $integrity = 'sha384-' . base64_encode(hash('sha384', $body, true));

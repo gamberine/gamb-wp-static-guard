@@ -22,3 +22,9 @@ A adaptação de um consumidor pode ser registrada em seu relatório de implanta
 6. Confira o commit remoto, o resultado da integração contínua e os hashes dos arquivos enviados.
 
 As etiquetas históricas importadas identificam a instalação preservada e a incorporação das correções anteriores. Sua data de importação não deve ser apresentada como uma data de desenvolvimento retroativa.
+
+## Automação por etiqueta
+
+O workflow `.github/workflows/release.yml` publica etiquetas `vX.Y.Z` já existentes e pertencentes à história da `main`. Ele confere a versão do cabeçalho, executa as regressões, monta o ZIP, verifica sua integridade e o SHA-256 e publica o pacote com `SHA256SUMS`. A criação falha se já houver uma release com essa etiqueta; não substitui arquivos publicados. As notas vêm do primeiro tópico do `CHANGELOG.md`.
+
+A execução manual aceita uma etiqueta existente para repetir uma publicação que ainda não tenha sido criada. Antes de enviar a etiqueta, confira a CI do commit da main. Verifique também a execução do workflow e os hashes remotos após a publicação.

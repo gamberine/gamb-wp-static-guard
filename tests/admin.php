@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 /** Estados administrativos não podem declarar aprovação sem evidência atual. */
+require_once dirname(__DIR__) . '/src/class-gamb-origin-context.php';
+require_once dirname(__DIR__) . '/src/class-gamb-plugin-state.php';
 require dirname(__DIR__) . '/src/class-gamb-admin.php';
 use GambWPStaticGuard\Admin_Controller as Admin;
 use GambWPStaticGuard\Installation_Checks as Installation;
@@ -29,6 +31,12 @@ $audit=$approved; $audit['findings']=array(array('severity'=>'WARNING')); $cases
 $audit=$approved; $audit['version']='0.0.0'; $cases[]=array('Auditoria de outra versão',$good,$audit,false,'success','warning');
 $audit=$approved; $audit['documents']=0; $cases[]=array('Não aprovar zero documentos',$good,$audit,false,'success','neutral');
 try {
+    Audit::begin('processing');
+    Audit::record_unresolved_reference('https://example.test/news/?fixture=not-for-report');
+    Audit::processing_failure();
+    $blocked = get_option(Audit::PUBLICATION_OPTION);
+    expect($blocked['findings'][0]['code'] === 'unresolved_cms_reference' && $blocked['findings'][0]['source'] === '/news/', 'Registrar o motivo e a rota sem parâmetros.');
+    expect(isset(Admin::configuration_blockers()['guard_strict_static_html']), 'Ligar o impedimento ao controle de exposição correspondente.');
     foreach ($cases as [$name,$installation,$audit,$pending,$static_tone,$guard_tone]) {
         unset($GLOBALS['fixture_options'][Audit::PUBLICATION_OPTION]);
         $GLOBALS['fixture_options'][Installation::REPORT_OPTION]=$installation;
@@ -54,3 +62,18 @@ foreach (array('index.php','plugins.php','edit.php','toplevel_page_gamb-wp-stati
     expect(isset($GLOBALS['fixture_styles']['gamb-guard-menu']),'Carregar menu em todas as telas administrativas.');
     expect(isset($GLOBALS['fixture_styles']['gamb-guard-admin'])===$panel && isset($GLOBALS['fixture_scripts']['gamb-guard-admin'])===$panel,'Restringir CSS e JS do painel ao próprio contexto.');
 }
+
+function wp_verify_nonce($nonce, $action) { return $nonce === 'test-rest-nonce' && $action === 'wp_rest'; }
+function rest_ensure_response($data) { return $data; }
+$request = new class {
+    public $nonce = '';
+    public function get_header($header) { return $this->nonce; }
+};
+$updater = \GambWPStaticGuard\Gamb_GitHub_Updater::instance();
+expect($updater->set_token('token-de-teste'), 'Preparar token de teste criptografado.');
+expect(is_wp_error($admin->rest_remove_github_token($request)) && $updater->token() === 'token-de-teste', 'Exigir nonce para remover credencial.');
+$request->nonce = 'test-rest-nonce';
+$GLOBALS['fixture_manage_options'] = false;
+expect(is_wp_error($admin->rest_remove_github_token($request)) && $updater->token() === 'token-de-teste', 'Proteger o token do usuário sem permissão.');
+unset($GLOBALS['fixture_manage_options']);
+expect($admin->rest_remove_github_token($request) === array('token_configured'=>false, 'token_locked'=>false) && $updater->token() === '', 'Remover com autorização e devolver somente o estado do token.');

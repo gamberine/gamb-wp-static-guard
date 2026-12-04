@@ -67,6 +67,8 @@ class Static_Engine {
 	 * @return array<string,mixed> Resultado detalhado da exportação.
 	 */
 	public function run_export( $scope = "", $post_id = 0, ?array $actor = null ) {
+        if (class_exists(Plugin_State::class) && Plugin_State::paused()) { return array('success'=>false,'message'=>'Plugin pausado. Reative o Static Guard antes de converter.'); }
+        if (Publication_Destination::review_required()) { return array('success'=>false,'message'=>'Abra Destino e endereços, confira os campos e confirme a configuração antes de converter.'); }
 		if (!Operation_Progress::active()) { return Operation_Progress::background_export(function() use ($scope,$post_id,$actor) { return $this->run_export($scope,$post_id,$actor); }); }
 		$lock = @fopen( get_temp_dir() . 'gamb-static-' . md5( ABSPATH ) . '.lock', 'c' );
 		if ( ! $lock || ! flock( $lock, LOCK_EX | LOCK_NB ) ) {
@@ -184,7 +186,7 @@ class Static_Engine {
 				// Aplica camuflagem GUARD (tokenização /v/<token>, limpeza de comentários, sanitização DOM)
 				Gamb_Static_Auditor::assert_safe( $html, $url, untrailingslashit( $url ) === untrailingslashit( home_url( '/' ) ) );
 				$html = Installation_Checks::complete_document( $html, untrailingslashit( $url ) === untrailingslashit( home_url( '/' ) ), '404.html' === $rel_file );
-				$processed_html = Frontend_Policy::postprocess_html( $guard->cloak_html_content( $html ) );
+				$processed_html = Frontend_Policy::postprocess_html( $guard->cloak_html_content( $html ), $url );
 				$guard->register_tokens_in_content( $processed_html );
 				$dependency_audit->inspect_html( $processed_html, $url );
 
@@ -443,7 +445,7 @@ class Static_Engine {
 			}
 
 			// Página 404 estática
-			if ( $opts->get( "generate_404", true ) ) {
+			if ( $opts->get( "generate_404", false ) ) {
 				$add_url( home_url( "/gamb-static-guard-missing-page-404/" ), "404.html" );
 			}
 		}
@@ -494,17 +496,17 @@ class Static_Engine {
 	private function fetch_local_url_html( $url, $expected_404 = false ) {
 		$previous_display_errors = ini_get( 'display_errors' );
 		ini_set( 'display_errors', '0' );
-		try { $resp = wp_remote_get(
-			$url,
-			array(
+		try {
+            $args = array(
 				"timeout"   => 25,
 				"sslverify" => true,
 				"headers"   => array(
 					"User-Agent" => "Gamb-WP-Static-Guard/" . GAMB_STATIC_WP_VERSION,
 					'X-Gamb-Static-Export' => Frontend_Policy::export_context_token(),
 				),
-			)
-		); } finally { ini_set( 'display_errors', (string) $previous_display_errors ); }
+            );
+            $resp = $expected_404 ? Frontend_Policy::request_error_capture( $url, $args ) : wp_remote_get( $url, $args );
+        } finally { ini_set( 'display_errors', (string) $previous_display_errors ); }
 		if ( is_wp_error( $resp ) ) {
 			self::log_activity( 'Falha ao buscar ' . $url . ': ' . $resp->get_error_message() );
 			return '';
@@ -607,6 +609,18 @@ class Static_Engine {
 		return strtr( $html, $canonicals );
 	}
 
+	/** Preserve executable JavaScript when this delivery does not move it. */
+	public static function rewrite_exported_js( string $js, string $rel_file ): string {
+		$home = home_url( '/' );
+		$target = self::resolve_public_base( Options::instance()->get_all() );
+		if ( 'relative' === Options::instance()->get( 'destination_url_type', 'relative' )
+			&& self::same_origin( $home, $target )
+			&& rtrim( (string) wp_parse_url( $home, PHP_URL_PATH ), '/' ) === rtrim( (string) wp_parse_url( $target, PHP_URL_PATH ), '/' ) ) {
+			return $js;
+		}
+		return self::get_instance()->apply_url_replacement_mode( $js, $rel_file );
+	}
+
 	public function write_export_file( $path, $contents ) {
 		Operation_Progress::checkpoint();
 		if ( false === @file_put_contents( $path, $contents ) ) {
@@ -657,7 +671,7 @@ class Static_Engine {
 			} elseif ( "js" === $ext || "mjs" === $ext ) {
 				$js = (string) @file_get_contents( $path );
 				$js = $guard->sanitize_js_content( $js );
-				$js = $this->apply_url_replacement_mode( $js, "static/ui/" . $rel );
+				$js = self::rewrite_exported_js( $js, "static/ui/" . $rel );
 				$skip_min = strpos( $rel, ".min.js" ) !== false;
 				foreach ( $js_excludes as $ex ) {
 					if ( "" !== $ex && stripos( $rel, $ex ) !== false ) {
@@ -872,6 +886,7 @@ class Static_Engine {
 	}
 
 	private function apply_defer_js( $html ) {
+		if ( Gamb_Static_Sanitizer::has_parser_time_scripts( Gamb_DOM_Parser::parse( $html ) ) ) { return $html; }
 		$excludes = array_filter( array_map( "trim", explode( "\n", (string) Options::instance()->get( "css_optimize_defer_js_excludes", "jquery" ) ) ) );
 		return preg_replace_callback(
 			"#<script\\b([^>]*\\bsrc=[\x27\"]([^\x27\"]+)[\x27\"][^>]*)></script>#i",

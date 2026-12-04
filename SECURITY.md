@@ -2,7 +2,7 @@
 
 ## Versão mantida
 
-A versão 5.5.4 é a referência para novas instalações. Consulte as releases estáveis para obter a versão mantida.
+A versão 5.6.2.5 é a referência para novas instalações. Consulte as releases estáveis para obter a versão mantida.
 
 ## Comunicação de vulnerabilidades
 

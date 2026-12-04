@@ -3,6 +3,25 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const source = fs.readFileSync(path.join(__dirname,'../assets/admin-ui.js'),'utf8');
+const markup=fs.readFileSync(path.join(__dirname,'../src/class-gamb-admin.php'),'utf8');
+const staticNav=markup.match(/<summary><span>1\. STATIC\/Conversão<\/span>[\s\S]*?<nav[^>]*>([\s\S]*?)<\/nav>/);
+assert.match(staticNav?.[1] ?? '', /data-tab="updates"/, 'Atualizações do plugin fica em STATIC/Conversão');
+assert.equal((markup.match(/data-tab="updates"/g) || []).length, 1);
+assert.match(markup, /id="panel-updates"/, 'Preservar o painel de atualização');
+const analysesNav=markup.match(/<nav class="gamb-admin-nav" aria-label="Análises e auditoria">([\s\S]*?)<\/nav>/);
+assert.match(analysesNav?.[1] ?? '', /'activity'=>'Registro de atividades'/);
+assert.match(analysesNav?.[1] ?? '', /'origin-audit'=>'Auditoria HTML WordPress'/);
+assert.match(analysesNav?.[1] ?? '', /'publication-audit'=>'Auditoria HTML estático'/);
+assert.match(markup, /<h2>Auditoria HTML estático<\/h2>/);
+assert.match(markup, /<h2>Auditoria HTML WordPress<\/h2>/);
+assert.doesNotMatch(markup, /data-tab="activity"/, 'Não duplicar o menu na seção anterior');
+assert.match(markup, /id="panel-activity"/, 'Preservar o painel e seu identificador');
+assert.match(markup, /class="gamb-sidebox gamb-plugin-control" tabindex="0"[^>]+aria-describedby="gamb-plugin-state-help"/);
+const css=fs.readFileSync(path.join(__dirname,'../assets/admin-ui.css'),'utf8');
+assert.match(css, /\.gamb-plugin-control:not\(:hover\):not\(:focus-within\) \[data-plugin-message\]/);
+assert.match(css, /\.gamb-scope-content \.gamb-field-heading\s*\{\s*display: flex;\s*position: absolute;/);
+assert.match(markup, /<summary><span>2\. Guard\/Segurança<\/span><\/summary>/, 'Guard contém os controles, sem duplicar o indicador');
+assert.match(markup, /<summary><span>3\. Análises e auditoria<\/span><button[^>]+data-section-badge="guard"/, 'Análises exibe o indicador de impedimento');
 const clock={window:{gambGuardData:{timezone:'America/Sao_Paulo'}},Intl,Date};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../assets/admin-insights.js'),'utf8'),clock);
 assert.equal(clock.window.gambAdminTime('2026-11-24T01:47:22+00:00'),'23/11/2026, 22:47:22 · America/Sao_Paulo');
@@ -14,16 +33,18 @@ function element(tag) {
     setAttribute(name,value){this.attributes[name]=value;},addEventListener(name,callback){this.listeners[name]=callback;}};
 }
 const nodes={};
-for(const selector of ['[data-publication-badge]','[data-publication-message]','[data-section-badge="static"]','[data-section-badge="guard"]','[data-backup-list]'])nodes[selector]=element('div');
-const publication={label:'Atualizado',tone:'success',message:'Entrega registrada.',sections:{static:{label:'Atenção',tone:'warning',message:'Diagnóstico com alerta.'},guard:{label:'Impedimento',tone:'error',message:'Auditoria reprovada.'}}};
+for(const selector of ['[data-publication-badge]','[data-publication-message]','[data-section-badge="static"]','[data-section-badge="guard"]','[data-backup-list]','[data-update-status]','[data-token-badge]','#gamb-github-token','[data-remove-github-token]'])nodes[selector]=element('div');
+const publication={label:'Atualizado',tone:'success',message:'Entrega registrada.',sections:{static:{label:'Atenção',tone:'warning',message:'Diagnóstico com alerta.'},guard:{label:'Impedimento',tone:'error',message:'Auditoria reprovada.',target:'publication-audit'}}};
 const rows=[{filename:'fixture.sql',created_at:'23/11/2026',size_formatted:'1 MB',download_url:'https://example.test/download?file=fixture.sql'}];
-let confirmations=0,deletions=0;
+let confirmations=0,deletions=0,tokenRemovals=0,confirmToken=false;
 const context=vm.createContext({
   root:{querySelector:selector=>nodes[selector],querySelectorAll:()=>[]},document:{createElement:element},busy:false,
-  request:async route=>{assert(['publication-status','backups'].includes(route));return route==='backups'?rows:publication;},
-  confirm:()=>{confirmations++;return false;},task:()=>{deletions++;},
+  request:async route=>{assert(['publication-status','backups','github-token/remove'].includes(route));if(route==='github-token/remove'){tokenRemovals++;return {token_configured:false,token_locked:false};}return route==='backups'?rows:publication;},
+  confirm:()=>{confirmations++;return confirmToken;},task:()=>{deletions++;},
+  locked:new Map(), render:()=>{}, local:()=>{}, fail:error=>{throw error;},
+  lock:value=>{const remove=nodes['[data-remove-github-token]'];if(value){context.locked.set(remove,remove.disabled);remove.disabled=true;}else{remove.disabled=context.locked.get(remove);context.locked.clear();}context.busy=value;},
 });
-for(const name of ['sectionBadges','publication','backups']){
+for(const name of ['sectionBadges','publication','backups','githubTokenState','removeGithubToken','security']){
   const start=source.indexOf('    function '+name+'(');
   const line=start<0?'':source.slice(start).split(/\r?\n    (?:function |var |root\.|window\.)/)[0];
   assert(line,'Função ausente: '+name);vm.runInContext(line,context);
@@ -33,6 +54,7 @@ for(const name of ['sectionBadges','publication','backups']){
   assert.equal(nodes['[data-section-badge="static"]'].dataset.tone,'warning');
   assert.equal(nodes['[data-section-badge="guard"]'].textContent,'Impedimento');
   assert.equal(nodes['[data-section-badge="guard"]'].title,'Auditoria reprovada.');
+  assert.equal(nodes['[data-section-badge="guard"]'].dataset.target,'publication-audit');
   assert.equal(nodes['[data-publication-badge]'].textContent,'Atualizado');
   context.sectionBadges(undefined);
   publication.sections.guard={label:'Verificado',tone:'success',message:'Auditoria aprovada.'};
@@ -49,5 +71,19 @@ for(const name of ['sectionBadges','publication','backups']){
   remove.listeners.click();assert.equal(confirmations,1);assert.equal(deletions,0,'Não excluir após cancelamento.');
   context.busy=true;remove.listeners.click();assert.equal(confirmations,1,'Não iniciar exclusão durante outra operação.');
   rows.length=0;await context.backups();assert.equal(nodes['[data-backup-list]'].children.length,0);assert.equal(nodes['[data-backup-list]'].textContent,'Nenhuma cópia de segurança registrada.');
-  console.log('Regressões de badges, controles de backup e confirmação aprovadas.');
+  context.busy=false;
+  const field=nodes['#gamb-github-token'], tokenButton=nodes['[data-remove-github-token]'], badge=nodes['[data-token-badge]'];
+  field.closest=()=>({hidden:false});field.focus=()=>{field.focused=true;};
+  field.value='typed-but-unsaved';
+  context.security({installed:'5.5.5',latest:'5.5.5',token_configured:true,token_locked:false});
+  assert.equal(badge.dataset.tone,'success');assert.equal(field.disabled,true);assert.equal(field.value,'');
+  assert.equal(field.placeholder,'****************');assert.equal(tokenButton.disabled,false);
+  await context.removeGithubToken();assert.equal(tokenRemovals,0,'Cancelar conserva a credencial.');
+  context.githubTokenState({token_configured:true,token_locked:true});
+  confirmToken=true;await context.removeGithubToken();assert.equal(tokenRemovals,0,'Token do servidor é protegido.');
+  context.githubTokenState({token_configured:true,token_locked:false});
+  await context.removeGithubToken();assert.equal(tokenRemovals,1);assert.equal(field.placeholder,'');
+  assert.equal(field.disabled,false);assert.equal(tokenButton.disabled,true);assert.equal(badge.dataset.tone,'neutral');assert.equal(field.focused,true);
+  field.value='still-editing';context.githubTokenState({token_configured:false,token_locked:false});assert.equal(field.value,'still-editing');
+  console.log('Regressões de badges, backups, estados do token e remoção confirmada aprovadas.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,6 +1,6 @@
 <?php
 /** Isolamento de origens e condições necessárias do acesso privado. */
-require dirname(__DIR__).'/src/class-gamb-origin-context.php';
+require_once dirname(__DIR__).'/src/class-gamb-origin-context.php';
 require dirname(__DIR__).'/src/class-gamb-original-access.php';
 use GambWPStaticGuard\Origin_Context as Origin;
 use GambWPStaticGuard\Original_Access as Original;

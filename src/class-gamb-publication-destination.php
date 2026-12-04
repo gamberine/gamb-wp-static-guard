@@ -5,6 +5,13 @@ if (!defined('ABSPATH')) { exit; }
 
 /** Uma única validação para o formulário, criação explícita e entrega da exportação. */
 final class Publication_Destination {
+    public const REVIEW_OPTION = 'gamb_static_guard_destination_review';
+    public static function review_required(): bool {
+        return get_option(self::REVIEW_OPTION, '') !== Publication_Status::destination();
+    }
+    public static function confirm_review(): void {
+        update_option(self::REVIEW_OPTION, Publication_Status::destination(), false);
+    }
     public static function inspect($value, bool $create = false, bool $audit_read_only = false) {
         if($audit_read_only&&$create){return new \WP_Error('readonly_destination','A inspeção de auditoria não cria pastas.');}
         if (!is_string($value)) { return new \WP_Error('invalid_local','Informe um caminho absoluto.'); }

@@ -66,7 +66,7 @@ final class Gamb_Static_Auditor {
     public static function inspect(string $html, bool $home = false, bool $final = false): array {
         $normalized = str_replace('\\/', '/', html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         $rules = array(
-            'runtime_error' => '~\b(?:Fatal error|Uncaught (?:Error|Exception|TypeError)|Parse error|Warning:|Notice:|Deprecated:|WordPress database error|Stack trace:)~i',
+            'runtime_error' => '~\b(?:Fatal error|Uncaught (?:Error|Exception|TypeError)|Parse error|WordPress database error|Stack trace:|(?<![-.])(?:Warning|Notice|Deprecated)(?:</(?:b|strong)>\s*)?:)~i',
             'system_path' => '~(?:/var/www/|[A-Z]:\\\\|\.php\s+on\s+line\b)~i',
             'unprocessed_code' => '~<\?(?:php\b|=)|<!--\s*wp:~i',
             'sensitive_identifier' => '~\b(?:DB_PASSWORD|DB_USER|DB_HOST|DB_NAME|AUTH_KEY)\b|_wpnonce|admin-ajax\.php~i',
@@ -121,7 +121,15 @@ final class Gamb_Static_Auditor {
             self::$findings[] = array('severity' => 'CRITICAL', 'code' => $code, 'source' => self::safe_source($source),'stage'=>$final?'final':'origin');
         }
         self::save(false);
-        throw new \RuntimeException('CRITICAL: publicação bloqueada pelo auditor (' . implode(', ', $codes) . '). O destino foi preservado.');
+        $kinds = $final && in_array('unresolved_cms_reference', $codes, true) ? self::unresolved_reference_kinds($html) : array();
+        $detail = $kinds ? '; categorias: ' . implode(', ', $kinds) : '';
+        throw new \RuntimeException('CRITICAL: publicação bloqueada pelo auditor (' . implode(', ', $codes) . $detail . '). O destino foi preservado.');
+    }
+
+    public static function unresolved_reference_kinds(string $html): array {
+        $text = str_replace('\/', '/', html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        preg_match_all('~/(wp-content|wp-includes|wp-admin|wp-json)(?:/|[?"\x27\s<]|$)|(wp-embed|simply-static)~i', $text, $matches, PREG_SET_ORDER);
+        return array_values(array_unique(array_map(static fn(array $match): string => strtolower($match[1] ?: $match[2]), $matches)));
     }
 
     private static function safe_source(string $source): string {
@@ -138,6 +146,18 @@ final class Gamb_Static_Auditor {
         update_option(self::REPORT_OPTION, $report, false);
         update_option(self::$scope==='origin'?self::ORIGIN_OPTION:self::PUBLICATION_OPTION,$report,false);
         return $report;
+    }
+    public static function record_unresolved_reference(string $source): void {
+        $code = 'unresolved_cms_reference';
+        $document = self::safe_source($source);
+        self::$controls[$code]['checked'] = (self::$controls[$code]['checked'] ?? 0) + 1;
+        self::$controls[$code]['failed'] = (self::$controls[$code]['failed'] ?? 0) + 1;
+        if (count(self::$records) < 5000) {
+            self::$records[] = array('source'=>$document, 'stage'=>'final', 'success'=>false, 'checks'=>1, 'failures'=>array($code));
+        }
+        if (count(self::$findings) < 100) {
+            self::$findings[] = array('severity'=>'CRITICAL', 'code'=>$code, 'source'=>$document, 'stage'=>'final');
+        }
     }
     public static function processing_failure(): void {
         if (!self::$findings) { self::$findings[] = array('severity' => 'CRITICAL', 'code' => 'export_processing_failed', 'source' => 'export'); }
@@ -173,18 +193,21 @@ final class Gamb_Static_Auditor {
         if (!wp_next_scheduled('gamb_static_guard_post_update_audit')) { wp_schedule_single_event(time() + 10, 'gamb_static_guard_post_update_audit'); }
     }
     public static function revalidate(): void {
-        self::begin('origin',2);
+        $probe_urls = Frontend_Policy::capture_probe_urls();
+        $phases = count($probe_urls) + 1;
+        self::begin('origin', count($probe_urls));
         try {
-            foreach (array('home' => home_url('/'), 'error' => home_url('/gamb-static-guard-missing-page-404/')) as $kind => $url) {
-                Operation_Progress::phase('audit',$kind==='home' ? 1 : 2,3,0,1,'Auditando a origem: '.$kind.'.');
-                $response = wp_remote_get($url, array('timeout' => 25, 'redirection' => 0, 'limit_response_size' => 5242880, 'headers' => array('X-Gamb-Static-Export' => Frontend_Policy::export_context_token())));
+            foreach ($probe_urls as $kind => $url) {
+                Operation_Progress::phase('audit',$kind==='home' ? 1 : 2,$phases,0,1,'Auditando a origem: '.$kind.'.');
+                $args = array('timeout' => 25, 'redirection' => 0, 'limit_response_size' => 5242880, 'headers' => array('X-Gamb-Static-Export' => Frontend_Policy::export_context_token()));
+                $response = 'error' === $kind ? Frontend_Policy::request_error_capture($url, $args) : wp_remote_get($url, $args);
                 if (is_wp_error($response) || !Static_Engine::get_instance()->capture_response_is_valid($url, wp_remote_retrieve_response_code($response), wp_remote_retrieve_header($response, 'x-gamb-static-context'), 'error' === $kind)) { throw new \RuntimeException('Contexto da origem incompatível com a revalidação.'); }
                 $html = (string)wp_remote_retrieve_body($response);
                 self::assert_safe($html, $url, 'home' === $kind);
-                $html = Frontend_Policy::postprocess_html(Gamb_Security_Suite::get_instance()->cloak_html_content($html));
+                $html = Frontend_Policy::postprocess_html(Gamb_Security_Suite::get_instance()->cloak_html_content($html), $url);
                 self::assert_safe($html, $url, 'home' === $kind, true);
             }
-            Operation_Progress::phase('audit',3,3,0,1,'Consolidando os resultados da auditoria.');
+            Operation_Progress::phase('audit',$phases,$phases,0,1,'Consolidando os resultados da auditoria.');
             self::save(true);
         } catch (\Throwable $error) {
             if (!self::$findings) { self::$findings[] = array('severity' => 'CRITICAL', 'code' => 'revalidation_failed', 'source' => 'origin'); }

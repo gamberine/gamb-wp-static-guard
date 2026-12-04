@@ -617,11 +617,16 @@ class Gamb_Security_Suite {
 		$plugin_basedir  = defined( "WP_PLUGIN_DIR" ) ? WP_PLUGIN_DIR : ( WP_CONTENT_DIR . "/plugins" );
 
 		$origin = untrailingslashit( home_url() );
-		$origin_prefix = "(?<![A-Za-z0-9_:/.-])(?:" . preg_quote( $origin, "#" ) . "|" . preg_quote( preg_replace( '~^https?:~', '', $origin ), "#" ) . "|" . preg_quote( (string) parse_url( $origin, PHP_URL_PATH ), "#" ) . ")?";
+		$origin_variants = array( $origin, preg_replace( '~^https?:~', '', $origin ), (string) parse_url( $origin, PHP_URL_PATH ) );
+		// O mesmo host/caminho em HTTP legado usa arquivos locais, nunca uma consulta externa.
+		if ( 'https' === parse_url( $origin, PHP_URL_SCHEME ) && null === parse_url( $origin, PHP_URL_PORT ) ) {
+			$origin_variants[] = 'http:' . substr( $origin, 6 );
+		}
+		$origin_prefix = "(?<![A-Za-z0-9_:/.-])(?:" . implode( '|', array_map( static fn( $variant ) => preg_quote( $variant, '#' ), $origin_variants ) ) . ")?";
 
 		if ( "" !== $stylesheet_slug ) {
 			$text = preg_replace_callback(
-				"#" . $origin_prefix . "/wp-content/themes/" . preg_quote( $stylesheet_slug, "#" ) . "/([^\"\x27\\s<>()\\\\]+)#i",
+				"#" . $origin_prefix . "/wp-content/themes/" . "(?:" . preg_quote( $stylesheet_slug, "#" ) . "|" . preg_quote( rawurlencode( $stylesheet_slug ), "#" ) . ")" . "/([^\"\x27\\s<>()\\\\]+)#i",
 				function ( $m ) use ( $theme_basedir ) {
 					$tok = $this->create_and_record_token( "t", $m[1], $theme_basedir );
 					return "" !== $tok ? home_url( "/v/" . $tok ) : $m[0];
@@ -632,7 +637,7 @@ class Gamb_Security_Suite {
 
 		if ( "" !== $template_slug && $template_slug !== $stylesheet_slug ) {
 			$text = preg_replace_callback(
-				"#" . $origin_prefix . "/wp-content/themes/" . preg_quote( $template_slug, "#" ) . "/([^\"\x27\\s<>()\\\\]+)#i",
+				"#" . $origin_prefix . "/wp-content/themes/" . "(?:" . preg_quote( $template_slug, "#" ) . "|" . preg_quote( rawurlencode( $template_slug ), "#" ) . ")" . "/([^\"\x27\\s<>()\\\\]+)#i",
 				function ( $m ) use ( $parent_basedir ) {
 					$tok = $this->create_and_record_token( "p", $m[1], $parent_basedir );
 					return "" !== $tok ? home_url( "/v/" . $tok ) : $m[0];
@@ -686,6 +691,24 @@ class Gamb_Security_Suite {
 		);
 
 		return $text;
+	}
+
+	/** MediaElement requires a directory URL for its own public runtime assets. */
+	public function rewrite_mediaelement_export_path( string $html ): string {
+		$relative = '/wp-includes/js/mediaelement/';
+		$core = realpath( self::get_base_dir_for_kind( 'c' ) );
+		$dir = $core ? realpath( $core . '/js/mediaelement' ) : false;
+		if ( ! $dir || ! is_dir( $dir ) || 0 !== strpos( wp_normalize_path( $dir ), trailingslashit( wp_normalize_path( $core ) ) ) ) {
+			return $html;
+		}
+		return (string) preg_replace_callback( '~("pluginPath"\s*:\s*)("(?:[^"\\\\]|\\\\.)*")~', function ( array $match ) use ( $relative, $dir ): string {
+			$url = json_decode( $match[2], true );
+			$expected = array( $relative, home_url( $relative ), (string) parse_url( home_url( $relative ), PHP_URL_PATH ) );
+			if ( ! in_array( $url, $expected, true ) ) { return $match[0]; }
+			$token = self::encrypt_token( 'c', 'js/mediaelement' );
+			$this->export_directories[$token] = $dir;
+			return $match[1] . wp_json_encode( home_url( '/v/d/' . $token . '/' ), JSON_UNESCAPED_SLASHES );
+		}, $html );
 	}
 
 	/** Re-register resources tokenized by the separate HTTP request serving a page. */
@@ -743,7 +766,7 @@ class Gamb_Security_Suite {
 				} elseif ( "js" === $ext || "mjs" === $ext ) {
 					$raw_js   = (string) @file_get_contents( $src_path );
 					$clean_js = $this->sanitize_js_content( $raw_js );
-					$clean_js = Static_Engine::get_instance()->apply_url_replacement_mode( $clean_js, "v/" . $tok . ".js" );
+					$clean_js = Static_Engine::rewrite_exported_js( $clean_js, "v/" . $tok . ".js" );
 					Static_Engine::get_instance()->write_export_file( $v_dir . "/" . $tok . ".js", $clean_js );
 					Static_Engine::get_instance()->write_export_file( $v_dir . "/" . $tok, $clean_js );
 					$count++;
@@ -1014,7 +1037,7 @@ class Gamb_Security_Suite {
 		$code = <<<'PHP'
 <?php
 /** Plugin Name: Gamb WP Static Guard - Proteção da origem
- * Version: 4.0.0
+ * Version: 5.6.0
  * License: GPL-2.0-or-later
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
@@ -1022,6 +1045,7 @@ $entry = 'gamb-wp-static-guard/gamb-wp-static-guard.php';
 $active = in_array( $entry, (array) get_option( 'active_plugins', array() ), true );
 $network = is_multisite() && isset( get_site_option( 'active_sitewide_plugins', array() )[$entry] );
 if ( ! $active && ! $network ) { return; }
+if ( get_option( 'gamb_static_guard_paused', false ) ) { return; }
 if ( ! defined( 'DISALLOW_FILE_EDIT' ) ) { define( 'DISALLOW_FILE_EDIT', true ); }
 add_filter( 'xmlrpc_enabled', '__return_false', 999 );
 add_filter( 'x_redirect_by', '__return_false', 999 );

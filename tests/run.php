@@ -28,7 +28,7 @@ function trailingslashit( $path ) { return untrailingslashit( $path ) . '/'; }
 function wp_normalize_path( $path ) { return str_replace( '\\', '/', $path ); }
 function wp_parse_url( $url, $component = -1 ) { return parse_url( $url, $component ); }
 function esc_url( $url ) { return htmlspecialchars( $url, ENT_QUOTES, 'UTF-8' ); }
-function get_stylesheet() { return 'example'; }
+function get_stylesheet() { return $GLOBALS['fixture_theme_slug'] ?? 'example'; }
 function get_template() { return 'example'; }
 function get_stylesheet_directory() { return WP_CONTENT_DIR . '/themes/example'; }
 function get_template_directory() { return get_stylesheet_directory(); }
@@ -52,7 +52,7 @@ function date_i18n( $format, $timestamp = null ) { return date( $format, $timest
 function size_format( $size ) { return $size . ' B'; }
 function admin_url( $path ) { return 'https://example.test/wp-admin/' . $path; }
 function wp_create_nonce( $action ) { return 'test-nonce'; }
-function wp_json_encode( $value ) { return json_encode( $value ); }
+function wp_json_encode( $value, $flags = 0 ) { return json_encode( $value, $flags ); }
 class WP_Error { public $code; public $message; public $data; public function __construct($code='', $message='', $data=array()) { $this->code=$code; $this->message=$message; $this->data=$data; } public function get_error_message() { return $this->message; } }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
 $checks = 0;
@@ -120,6 +120,38 @@ expect( ! $engine->capture_response_is_valid( home_url( '/news/' ), 200, 'front=
 expect( $engine->capture_response_is_valid( home_url( '/missing/' ), 404, 'front=0;error=1', true ), 'Aceitar erro 404 esperado.' );
 expect( ! $engine->capture_response_is_valid( home_url( '/missing/' ), 200, 'front=0;error=1', true ), 'Exigir HTTP 404 real no documento de erro.' );
 expect( $engine->capture_response_is_valid( home_url( '/manual.html' ), 200, '' ), 'Preservar captura de HTML local fora do roteamento WordPress.' );
+if ( ! function_exists( 'wp_remote_get' ) ) {
+    function wp_remote_get($url, $args) { return array($url, $args); }
+}
+expect(\GambWPStaticGuard\Options::get_default_options()['generate_404'] === false, 'Instalações novas deixam o modelo 404 desmarcado por padrão.');
+$probe_fixture = $GLOBALS['fixture_options'];
+$probe_original_options = $options->get_all();
+try {
+    $GLOBALS['fixture_options'] = array();
+    expect(\GambWPStaticGuard\Options::reinstance()->get('generate_404') === false, 'Primeira inicialização não exige o 404 personalizado.');
+    $GLOBALS['fixture_options'][\GambWPStaticGuard\Options::OPTION_KEY] = array('generate_404' => true);
+    expect(\GambWPStaticGuard\Options::reinstance()->get('generate_404') === true, 'Uma instalação que marcou o modelo 404 mantém a escolha.');
+    $GLOBALS['fixture_options'][\GambWPStaticGuard\Options::OPTION_KEY] = array('generate_404' => false);
+    expect(\GambWPStaticGuard\Options::reinstance()->get('generate_404') === false, 'Uma instalação que desmarcou o modelo 404 mantém a escolha.');
+} finally {
+    $GLOBALS['fixture_options'] = $probe_fixture;
+    $options = \GambWPStaticGuard\Options::reinstance();
+    foreach ($probe_original_options as $key => $value) { $options->set($key, $value); }
+}
+$saved_generate_404 = $options->get('generate_404');
+$options->set('generate_404', false);
+expect(array_keys(\GambWPStaticGuard\Frontend_Policy::capture_probe_urls()) === array('home'), 'Sem modelo 404 na entrega, não exigir a captura do erro da origem.');
+$options->set('generate_404', true);
+expect(array_keys(\GambWPStaticGuard\Frontend_Policy::capture_probe_urls()) === array('home','error'), 'Capturar o erro da origem quando o modelo 404 está habilitado.');
+$options->set('generate_404', $saved_generate_404);
+$probe = home_url( '/missing/' );
+[$capture_url, $request_args] = \GambWPStaticGuard\Frontend_Policy::request_error_capture($probe, array('timeout'=>15));
+[$capture_url2] = \GambWPStaticGuard\Frontend_Policy::request_error_capture($probe);
+expect(str_starts_with($capture_url, $probe.'?gamb_404_probe=') && $capture_url !== $capture_url2, 'Sondar a rota real com uma chave de cache diferente por captura.');
+expect($request_args['redirection'] === 0 && $request_args['timeout'] === 15 && str_contains($request_args['headers']['Cache-Control'], 'no-cache') && isset($request_args['headers']['X-Gamb-Static-Export']), 'A sonda assinada não segue redirecionamentos e pede resposta sem cache.');
+expect(str_contains(\GambWPStaticGuard\Installation_Checks::error_capture_detail(200, 'front=0;error=1'), 'reconheceu'), 'Distinguir WordPress reconhecendo erro com código incorreto.');
+expect(str_contains(\GambWPStaticGuard\Installation_Checks::error_capture_detail(404, ''), 'sem confirmação'), 'Distinguir erro HTTP real sem confirmação do WordPress.');
+expect(str_contains(\GambWPStaticGuard\Installation_Checks::error_capture_detail(302, ''), 'redirecionou'), 'Distinguir rota de erro que redireciona.');
 expect( \GambWPStaticGuard\Installation_Checks::should_use_fallback( true, false, false, '/theme/index.php', '/theme/index.php' ), 'Disponibilizar erro de apoio somente no fallback clássico.' );
 expect( ! \GambWPStaticGuard\Installation_Checks::should_use_fallback( false, false, false, '/theme/index.php', '/theme/index.php' ), 'Preservar página normal.' );
 expect( ! \GambWPStaticGuard\Installation_Checks::should_use_fallback( true, true, false, '/theme/index.php', '/theme/index.php' ), 'Preservar modelo de erro do tema.' );
@@ -144,6 +176,7 @@ require __DIR__ . '/insights.php';
 require __DIR__ . '/destination-audit.php';
 require __DIR__ . '/publication-view.php';
 require __DIR__ . '/origin-access.php';
+require __DIR__ . '/admin-controls.php';
 expect(\GambWPStaticGuard\Options::get_default_options()['delivery_method'] === 'local', 'Entrega local por padrão.');
 $destination = wp_normalize_path(__DIR__ . '/runtime/gamb-create-' . bin2hex(random_bytes(5)));
 $inspected = \GambWPStaticGuard\Publication_Destination::inspect($destination);

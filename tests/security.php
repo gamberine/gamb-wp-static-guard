@@ -27,6 +27,9 @@ function wp_allowed_protocols() { return array('http', 'https', 'mailto'); }
 if (!function_exists('wp_kses_post')) { function wp_kses_post($text) { return strip_tags($text, '<p>'); } }
 function fixture_response($body, $status = 200, $headers = array()) { return array('body' => $body, 'response' => array('code' => $status), 'headers' => $headers); }
 
+expect(!in_array('runtime_error', Auditor::inspect('<style>.btn-warning:hover, .notice:focus, .is-deprecated:before { color: red }</style>'), true), 'Seletores CSS nao sao erros de PHP.');
+expect(in_array('runtime_error', Auditor::inspect('<style>.btn-warning:hover{color:red}</style><br><b>Warning</b>: include failed'), true), 'Warning PHP em HTML continua bloqueado mesmo com CSS.');
+expect(in_array('runtime_error', Auditor::inspect('<strong>Deprecated</strong>: dynamic property'), true), 'Rotulo PHP separado por tag continua bloqueado.');
 $cases = array('Fatal error: example', 'Uncaught Error: example', 'Parse error: example', 'Warning: example', 'Notice: example', 'Deprecated: example', 'WordPress database error', 'Stack trace:', '/var/www/example', 'C:\\private', 'file.php on line 2', '<?php echo 1;', '<?= 1 ?>', '<!-- wp:paragraph -->', 'DB_PASSWORD', 'DB_USER', 'DB_HOST', 'DB_NAME', 'AUTH_KEY', '_wpnonce', 'admin-ajax.php', 'realização não inferida', 'Documentos não fornecidos', 'TODO: example', 'FIXME: example', 'var_dump(1)', 'print_r(1)');
 foreach ($cases as $case) { expect(count(Auditor::inspect('<html><body>' . $case . '</body></html>')) > 0, 'Bloquear vazamento configurado: ' . $case); }
 expect(in_array('accidental_home_404', Auditor::inspect('<title>Página não encontrada</title>', true), true), 'Recusar título de erro na Home.');
@@ -37,6 +40,7 @@ $options->set('audit_unresolved_shortcodes', 'consumer_form');
 expect(in_array('unresolved_shortcode', Auditor::inspect('[consumer_form id="1"]'), true), 'Bloquear shortcode configurado.');
 expect(!Auditor::inspect('[unrelated value]'), 'Preservar colchetes e shortcodes fora da configuração.');
 $options->set('audit_unresolved_shortcodes', '');
+expect(Auditor::unresolved_reference_kinds('<script src=/wp-includes/js/a.js></script><a href=/wp-json/>API</a>') === array('wp-includes', 'wp-json'), 'Relatar somente categorias de rotas residuais.');
 $source = '<!doctype html><html><head><style id="wp-new-feature-inline-css">body{color:red}</style><style id="consumer">:root{--wp--preset--color:red;--brand:blue}p{color:var(--brand)}/*# sourceURL=x */</style><script type="speculationrules">{}</script></head><body class="wp-new-feature consumer-home"><!-- internal --><div class="wp-block-demo consumer">14:00 &#8211; 16:00</div><a target="_blank" href="/link" aria-label="A &#8212; B">Link</a><script src="/local.js?ver=1"></script><script>const text="Educação";</script></body></html>';
 $clean = Sanitizer::sanitize($source);
 file_put_contents(__DIR__ . '/runtime/sanitized.html', $clean);
@@ -46,7 +50,7 @@ expect(!str_contains($clean, 'wp-new-feature') && !str_contains($clean, 'wp-bloc
 expect(!str_contains($clean, 'speculationrules') && !str_contains($clean, '--wp--preset--') && str_contains($clean, '--brand:blue'), 'Remover estilos, regras e variáveis nativas preservando CSS próprio.');
 expect(!str_contains($clean, '<!--') && !str_contains($clean, 'sourceURL'), 'Remover todos os comentários HTML e anotações de origem.');
 expect(str_contains($clean, '14:00 - 16:00') && str_contains($clean, 'aria-label="A - B"'), 'Normalizar entidades nos textos e atributos.');
-expect(str_contains($clean, 'noopener noreferrer') && str_contains($clean, 'defer') && !str_contains($clean, '?ver='), 'Aplicar tabnabbing, defer e remoção de versão.');
+expect(str_contains($clean, 'noopener noreferrer') && !str_contains($clean, 'defer') && !str_contains($clean, '?ver='), 'Aplicar tabnabbing e preservar ordem de scripts com código inline.');
 expect(str_contains($clean, 'Educação') && !str_contains($clean, 'Educa&#'), 'Preservar Unicode nos blocos JavaScript com parser legado ou HTML5.');
 expect(!Auditor::inspect($clean, false, true), 'Aprovar HTML final sanitizado.');
 $options->set('sanitizer_style_whitelist', 'wp-approved');
@@ -54,6 +58,14 @@ $white = Sanitizer::sanitize('<html><head><style id="wp-approved">p{color:red}</
 expect(str_contains($white, 'wp-approved') && !Auditor::inspect($white, false, true), 'Preservar estilo explicitamente permitido.');
 $options->set('sanitizer_style_whitelist', '');
 
+file_put_contents(WP_CONTENT_DIR . '/uploads/legacy-logo.png', 'fixture');
+$legacyLogo = '<style>.brand{background:url("http://example.test/site/wp-content/uploads/legacy-logo.png")}</style>';
+$legacyRewritten = Sanitizer::sanitize($legacyLogo);
+expect(!str_contains($legacyRewritten, 'http://example.test') && str_contains($legacyRewritten, 'https://example.test/site/v/'), 'Tokenizar midia HTTP legada da mesma origem pelo caminho local verificado.');
+$foreignLogo = str_replace('example.test', 'example.test.evil.test', $legacyLogo);
+expect(str_contains(Sanitizer::sanitize($foreignLogo), 'http://example.test.evil.test'), 'Nao tokenizar midia que pertence a outro host.');
+$portLogo = str_replace('example.test', 'example.test:8080', $legacyLogo);
+expect(str_contains(Sanitizer::sanitize($portLogo), 'http://example.test:8080'), 'Nao tokenizar midia de porta diferente.');
 $GLOBALS['fixture_http_calls'] = array();
 $GLOBALS['fixture_http_handler'] = static fn($url, $args) => fixture_response('body{color:blue}');
 $external = Sanitizer::sanitize('<html><head><link rel="stylesheet" href="https://cdn.test/a.css"></head><body><script src="https://cdn.test/a.js"></script></body></html>');
@@ -62,8 +74,29 @@ Sanitizer::sanitize('<link rel="stylesheet" href="https://cdn.test/a.css">');
 expect(count($GLOBALS['fixture_http_calls']) === 2, 'Reutilizar SRI em cache por URL.');
 $sri_keys = array_filter(array_keys($GLOBALS['fixture_transients']), static fn($key) => str_starts_with($key, 'gamb_sri_'));
 expect($GLOBALS['fixture_transients'][array_values($sri_keys)[0]][1] === 7 * DAY_IN_SECONDS, 'Manter cache SRI por sete dias.');
+$GLOBALS['fixture_theme_slug'] = 'example theme';
+$encoded = Sanitizer::sanitize('<link rel="stylesheet" href="https://example.test/site/wp-content/themes/example%20theme/style.css">');
+expect(!str_contains($encoded, 'wp-content') && str_contains($encoded, '/v/'), 'Tokenizar URL de tema cujo nome tem espaco codificado.');
+unset($GLOBALS['fixture_theme_slug']);
+$guardFixture = \GambWPStaticGuard\Gamb_Security_Suite::get_instance();
+wp_mkdir_p(ABSPATH . 'wp-includes/js/mediaelement');
+file_put_contents(ABSPATH . 'wp-includes/js/mediaelement/mejs-controls.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+$mediaConfig = '<script>var mejs={"pluginPath":' . json_encode(home_url('/wp-includes/js/mediaelement/')) . '};</script>';
+$mediaHtml = $guardFixture->rewrite_mediaelement_export_path($mediaConfig);
+expect(!str_contains($mediaHtml, 'wp-includes') && str_contains($mediaHtml, '/v/d/'), 'Mapear somente a pasta de midia publica do nucleo.');
+$foreignConfig = str_replace('example.test', 'other.test', $mediaConfig);
+expect($guardFixture->rewrite_mediaelement_export_path($foreignConfig) === $foreignConfig, 'Nao mapear diretorio de outro dominio.');
 $count_before = count($GLOBALS['fixture_http_calls']); Sanitizer::sanitize('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">');
 expect(count($GLOBALS['fixture_http_calls']) === $count_before, 'Excetuar CSS dinâmico do Google Fonts.');
+$count_before = count($GLOBALS['fixture_http_calls']);
+$managed = Sanitizer::sanitize('<script async defer src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>');
+expect(count($GLOBALS['fixture_http_calls']) === $count_before && str_contains($managed, 'https://challenges.cloudflare.com/turnstile/v0/api.js') && !str_contains($managed, 'integrity='), 'Preservar somente a URL oficial do Turnstile sem fixar o hash rotativo.');
+$not_exempt = Sanitizer::sanitize('<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?arbitrary=1"></script>');
+expect(count($GLOBALS['fixture_http_calls']) === $count_before + 1 && str_contains($not_exempt, 'sha384-'), 'Nao ampliar a excecao para variantes arbitrarias.');
+$GLOBALS['fixture_http_handler'] = static fn($url, $args) => fixture_response('', 302);
+$detail = ''; try { Sanitizer::remote_integrity('https://cdn.test/redirect.js?private=fixture'); } catch (RuntimeException $error) { $detail = $error->getMessage(); }
+expect(str_contains($detail, 'cdn.test; HTTP 302') && !str_contains($detail, 'private'), 'Diagnosticar a falha de SRI sem expor parametros e sem seguir redirects.');
+$GLOBALS['fixture_http_handler'] = static fn($url, $args) => fixture_response('body{color:blue}');
 $blocked = false; try { Sanitizer::remote_integrity('https://127.0.0.1/private'); } catch (RuntimeException $error) { $blocked = true; }
 expect($blocked, 'Bloquear SSRF para recurso privado.');
 $epoch_before = get_option('gamb_wp_static_guard_sri_epoch', '0'); Sanitizer::invalidate_sri_cache();

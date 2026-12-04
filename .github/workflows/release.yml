@@ -1,0 +1,65 @@
+name: Publicar release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Etiqueta existente para publicar (vX.Y.Z)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
+        with:
+          php-version: '8.3'
+          extensions: dom, mbstring, openssl
+          coverage: none
+      - name: Conferir etiqueta e origem na main
+        run: |
+          set -eu
+          VERSION=$(sed -n 's/.*Version: \([0-9.]*\).*/\1/p' gamb-wp-static-guard.php | head -n 1)
+          test "$RELEASE_TAG" = "v$VERSION"
+          git rev-parse --verify "refs/tags/$RELEASE_TAG"
+          git merge-base --is-ancestor HEAD origin/main
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          text = Path('CHANGELOG.md').read_text(encoding='utf-8')
+          notes = re.split(r'^## ', text, flags=re.M)[1].strip()
+          Path('release-notes.txt').write_text(notes, encoding='utf-8')
+          PY
+      - name: Validar e montar pacote
+        run: |
+          set -eu
+          php -d error_reporting=E_ALL tests/run.php
+          node tests/admin-ui.cjs
+          node tests/admin-settings.cjs
+          node tests/original-access.cjs
+          python3 tests/monitor-http.py
+          python3 scripts/build.py
+          git diff --exit-code -- assets/gamb-wp-static-guard-logo.svg
+          python3 -m zipfile -t "dist/gamb-wp-static-guard-${RELEASE_TAG#v}.zip"
+          (cd dist && sha256sum -c SHA256SUMS)
+      - name: Publicar sem substituir versões existentes
+        run: |
+          set -eu
+          gh release create "$RELEASE_TAG" "dist/gamb-wp-static-guard-${RELEASE_TAG#v}.zip" dist/SHA256SUMS \
+            --verify-tag --title "Gamb WP Static Guard ${RELEASE_TAG#v}" --notes-file release-notes.txt

@@ -2,9 +2,59 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
-## Manutenção local — 03/12/2026
+## 5.6.2.5 - 04/12/2026
 
-- Removidos os scripts e o suporte a origens temporárias desta instalação. A URL canônica, a publicação estática e os controles do acesso privado foram preservados.
+- Preserva o JavaScript de bibliotecas na entrega relativa no mesmo endereco.
+- Preserva a ordem original dos scripts quando a pagina tem codigo inline.
+
+## 5.6.2.4 - 04/12/2026
+
+- Preserva o endpoint oficial rotativo do Turnstile na exportacao, sem fixar um hash que invalidaria o widget apos atualizacoes.
+- Erros de integridade identificam o host e o status HTTP, sem divulgar parametros de URL.
+
+- Tokeniza URLs HTTP legadas de arquivos do mesmo site HTTPS.
+- Relata categorias de referencias residuais sem expor URLs.
+
+- Resolve tema com espacos codificados e as referencias estaticas do MediaElement.
+
+## 5.6.2.1 - 04/12/2026
+
+- Corrige o falso positivo de erro PHP em seletores CSS, como .btn-warning:hover.
+- Mantem o bloqueio de mensagens PHP reais, incluindo rotulos formatados em HTML.
+
+## 5.6.2 — 04/12/2026
+
+- Mantém o WordPress na URL principal de instalações novas até existir uma entrega estática local válida e a troca ser confirmada.
+- Modelo 404 personalizado opcional e desmarcado por padrão; mantém escolhas salvas e distingue respostas 200, redirecionamentos e falta de confirmação da captura.
+- Campos que podem bloquear a publicação sinalizados; o motivo aparece no campo quando houver impedimento identificado. O auditor permanece ativo.
+- Switch de pausa com orientação em foco ou hover, liberado após uma entrega local completa e válida; reativação preservada.
+- Atualizações do plugin em STATIC/Conversão, Registro de atividades em Análises e os nomes Auditoria HTML WordPress e Auditoria HTML estático.
+- Ajustes pontuais de alinhamento da lixeira do token e da ajuda de Escopo da Conversão.
+
+## 5.6.1 — 03/12/2026
+
+- Entrega e ambiente com opções descritas em linguagem direta, explicações visíveis e resumo contextual.
+- Controles da pasta aparecem somente para entrega neste servidor; o caminho é preservado ao alternar para ZIP.
+- Orientação imediata para combinações incompatíveis com a apresentação estática e distinção entre indexação e acesso privado.
+- Manual oficial, ajuda dos campos e metadados atualizados.
+
+## 5.6.0 — 03/12/2026
+
+- Destino e endereços abre primeiro e exige confirmação antes de conversões manuais, agendadas ou pela API.
+- Switch com confirmação e autosave para URL padrão/personalizada; acesso privado simplificado no box de endereço.
+- Pausa reversível das funções do plugin com confirmação, estado independente e aviso administrativo.
+- Salvar configuração habilitado e destacado por alterações, preservando edições concorrentes e falhas de gravação.
+- Regressões de autorização, persistência, cancelamento, autosave isolado e interface responsiva.
+
+## 5.5.5 — 03/12/2026
+
+- Estado do token GitHub em etiqueta, campo compacto e remoção confirmada pelo painel.
+- Número da versão integrado à marca e sincronizado pelo empacotamento.
+- Área administrativa compacta com o botão Salvar configuração visível nas abas editáveis.
+
+- Inventário em uma linha por célula, com rolagem horizontal e foco visível.
+- Removidos os scripts e aliases de compartilhamento temporário; preservados URL canônica, publicação estática e acesso privado administrativo.
+- Publicação de releases por etiquetas, com testes e conferência SHA-256.
 
 ## 5.5.4 — 02/12/2026
 

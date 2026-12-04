@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Plugin Name: Gamb WP Static Guard
  * Plugin URI: https://github.com/gamberine/gamb-wp-static-guard
  * Description: Exportação estática, publicação local, pesquisa no navegador e controles de exposição para WordPress.
- * Version: 5.5.4
+ * Version: 5.6.2.5
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Gamb
@@ -18,8 +18,8 @@ declare(strict_types=1);
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 define( 'GAMB_STATIC_WP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GAMB_STATIC_WP_URL', untrailingslashit( plugin_dir_url( __FILE__ ) ) );
-define( 'GAMB_STATIC_WP_VERSION', '5.5.4' );
-foreach ( array( 'storage', 'options', 'operation-progress', 'publication-status', 'version-monitor', 'dom-parser', 'static-sanitizer', 'static-auditor', 'github-updater', 'frontend-policy', 'guard-suite', 'backup-service', 'publication-destination', 'admin-insights', 'destination-audit', 'audit-connectors', 'origin-context', 'original-access', 'publication-view', 'static-engine', 'installation-checks', 'admin' ) as $module ) {
+define( 'GAMB_STATIC_WP_VERSION', '5.6.2.5' );
+foreach ( array( 'storage', 'options', 'plugin-state', 'operation-progress', 'publication-status', 'version-monitor', 'dom-parser', 'static-sanitizer', 'static-auditor', 'github-updater', 'frontend-policy', 'guard-suite', 'backup-service', 'publication-destination', 'admin-insights', 'destination-audit', 'audit-connectors', 'origin-context', 'original-access', 'publication-view', 'static-engine', 'installation-checks', 'admin' ) as $module ) {
     require_once GAMB_STATIC_WP_PATH . 'src/class-gamb-' . $module . '.php';
 }
 function gamb_wp_static_guard_activate() {
@@ -34,14 +34,16 @@ add_action( 'plugins_loaded', static function() {
     \GambWPStaticGuard\Original_Access::register();
     \GambWPStaticGuard\Options::instance()->synchronize_version();
     \GambWPStaticGuard\Publication_Status::register();
+    add_action('admin_notices', array('\GambWPStaticGuard\Plugin_State', 'notice'));
+    \GambWPStaticGuard\Gamb_GitHub_Updater::register();
+    \GambWPStaticGuard\Admin_Controller::get_instance();
+    \GambWPStaticGuard\Admin_Insights::register();
+    if (\GambWPStaticGuard\Plugin_State::paused()) { return; }
     \GambWPStaticGuard\Version_Monitor::register();
     \GambWPStaticGuard\Frontend_Policy::register();
     \GambWPStaticGuard\Installation_Checks::register();
-    \GambWPStaticGuard\Gamb_GitHub_Updater::register();
     \GambWPStaticGuard\Gamb_Security_Suite::get_instance();
     \GambWPStaticGuard\Static_Engine::get_instance();
-    \GambWPStaticGuard\Admin_Controller::get_instance();
-    \GambWPStaticGuard\Admin_Insights::register();
     \GambWPStaticGuard\Publication_View::register();
 }, 1 );
 

@@ -4,6 +4,7 @@ use GambWPStaticGuard\Publication_View as View;
 (function()use($options){
     $settings=$options->get_all();$root=wp_normalize_path(sys_get_temp_dir()).'/gamb-view-'.bin2hex(random_bytes(6));mkdir($root);
     try{
+        expect(GambWPStaticGuard\Options::get_default_options()['public_site_mode']==='wordpress','A primeira ativação mantém o WordPress na URL principal.');
         $valid=array('public_site_mode'=>'static','delivery_method'=>'local','destination_host'=>'example.test','destination_scheme'=>'https://','relative_path'=>'site','destination_url_type'=>'relative');
         expect(View::settings_error($valid)===null,'Apresentar o estático apenas na URL principal configurada.');
         foreach(array(array('destination_host'=>'other.test'),array('delivery_method'=>'zip'),array('destination_url_type'=>'offline'))as$change)expect(View::settings_error(array_merge($valid,$change))!==null,'Rejeitar modo estático incompatível.');
