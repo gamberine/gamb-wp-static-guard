@@ -39,6 +39,25 @@ class Frontend_Policy {
     public static function export_context_token() {
         return hash_hmac( 'sha256', 'gamb-static-export-context', wp_salt( 'nonce' ) );
     }
+    public static function capture_probe_urls(): array {
+        $urls = array('home' => home_url('/'));
+        if (Options::instance()->get('generate_404', true)) {
+            $urls['error'] = home_url('/gamb-static-guard-missing-page-404/');
+        }
+        return $urls;
+    }
+
+    /** Probe the actual WordPress error page without reusing a public cached response. */
+    public static function request_error_capture(string $url, array $args = array()) {
+        $headers = $args['headers'] ?? array();
+        $headers['X-Gamb-Static-Export'] = self::export_context_token();
+        $headers['Cache-Control'] = 'no-cache, no-store, max-age=0';
+        $headers['Pragma'] = 'no-cache';
+        $args['headers'] = $headers;
+        $args['redirection'] = 0;
+        $separator = strpos($url, '?') === false ? '?' : '&';
+        return wp_remote_get($url . $separator . 'gamb_404_probe=' . bin2hex(random_bytes(12)), $args);
+    }
     public static function is_export_request() {
         $provided = $_SERVER['HTTP_X_GAMB_STATIC_EXPORT'] ?? '';
         return is_string( $provided ) && '' !== $provided && hash_equals( self::export_context_token(), $provided );
