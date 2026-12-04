@@ -41,7 +41,7 @@ class Frontend_Policy {
     }
     public static function capture_probe_urls(): array {
         $urls = array('home' => home_url('/'));
-        if (Options::instance()->get('generate_404', true)) {
+        if (Options::instance()->get('generate_404', false)) {
             $urls['error'] = home_url('/gamb-static-guard-missing-page-404/');
         }
         return $urls;
@@ -90,7 +90,7 @@ class Frontend_Policy {
     public static function asset_url( $url ) { if ( ! is_string( $url ) || '' === $url ) { return $url; } return ! is_admin() && Options::instance()->get( 'guard_active_on_live_site', true ) ? remove_query_arg( 'ver', $url ) : $url; }
 
     /** A exportação interrompe a entrega se ainda depender de uma rota interna não resolvida. */
-    public static function postprocess_html( $html ) {
+    public static function postprocess_html( $html, string $source = '' ) {
         $guard = Gamb_Security_Suite::get_instance();
         $html = preg_replace( '~<script\b[^>]*type=["\x27]speculationrules["\x27][^>]*>.*?</script>~is', '', $html );
         $html = preg_replace( '~<script\b[^>]*src=["\x27][^"\x27]*wp-embed[^"\x27]*["\x27][^>]*>.*?</script>~is', '', $html );
@@ -108,6 +108,7 @@ class Frontend_Policy {
         if ( Options::instance()->get( 'guard_strict_static_html', true ) ) {
             $normalized = str_replace( '\\/', '/', html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
             if ( preg_match( '~/(?:wp-content|wp-includes|wp-admin|wp-json)(?:/|[?"\x27\s<])|wp-embed~i', $normalized ) ) {
+                if ( '' !== $source ) { Gamb_Static_Auditor::record_unresolved_reference( $source ); }
                 throw new \RuntimeException( 'A validação encontrou uma referência interna não resolvida. A entrega foi interrompida; consulte o registro e revise os recursos da origem.' );
             }
         }

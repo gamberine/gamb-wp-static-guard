@@ -101,7 +101,7 @@ class Admin_Controller
             }),
             '/operation-control' => array('methods' => 'POST', 'callback' => array(Operation_Progress::class, 'control')),
             '/publication-status' => array('methods' => 'GET', 'callback' => static function () {
-                return array_merge(Publication_Status::snapshot(), array('sections' => self::section_badges()));
+                return array_merge(Publication_Status::snapshot(), array('sections' => self::section_badges(), 'configuration_blockers' => self::configuration_blockers()));
             }),
             '/version-monitor' => array('methods' => 'GET', 'callback' => static function () {
                 return Version_Monitor::status();
@@ -370,13 +370,13 @@ class Admin_Controller
         }
         Gamb_Security_Suite::purge_page_caches();
         if (($params['_destination_reviewed'] ?? false) === true) { Publication_Destination::confirm_review(); }
-        return rest_ensure_response(array('success' => true,'destination_review_required'=>Publication_Destination::review_required()) + self::github_token_status());
+        return rest_ensure_response(array('success' => true,'destination_review_required'=>Publication_Destination::review_required(),'plugin_state'=>Plugin_State::status()) + self::github_token_status());
     }
     public static function public_url_status(): array
     {
         try { $url=Static_Engine::resolve_public_base(Options::instance()->get_all()); }
         catch (\RuntimeException $error) { $url=Origin_Context::canonical(); }
-        return array('url'=>$url,'custom'=>(bool)get_option(self::URL_MODE_OPTION,$url!==Origin_Context::canonical()),'default_url'=>Origin_Context::canonical(),'destination_review_required'=>Publication_Destination::review_required());
+        return array('url'=>$url,'custom'=>(bool)get_option(self::URL_MODE_OPTION,$url!==Origin_Context::canonical()),'default_url'=>Origin_Context::canonical(),'destination_review_required'=>Publication_Destination::review_required(),'plugin_state'=>Plugin_State::status());
     }
     public function rest_public_url($request)
     {
@@ -391,6 +391,7 @@ class Admin_Controller
     public function rest_start_export($request)
     {
         $result = Static_Engine::get_instance()->run_export(sanitize_key($request->get_param('type') ?: ''));
+        if (!empty($result['success'])) { $result['plugin_state'] = Plugin_State::status(); }
         return new \WP_REST_Response($result, empty($result['success']) ? 422 : 200);
     }
     public function rest_apply_single($request)
@@ -411,13 +412,47 @@ class Admin_Controller
         return rest_ensure_response(array('success' => Backup_Service::delete_backup(sanitize_file_name($request->get_param('filename') ?: ''))));
     }
 
+    private const PUBLICATION_BLOCK_FIELDS = array('public_site_mode', 'public_url', 'delivery_method', 'local_dir', 'destination_url_type', 'destination_environment', 'post_types', 'generate_404', 'require_local_dependencies', 'audit_unresolved_shortcodes', 'guard_strict_static_html');
+
+    private static function publication_field_marker(): string
+    {
+        return '<span class="gamb-blocking-marker" aria-hidden="true">*</span><span class="screen-reader-text"> Pode impedir a publicação.</span>';
+    }
+
+    public static function configuration_blockers(): array
+    {
+        $blocking = array();
+        $diagnostics = (array) Installation_Checks::latest();
+        $checks = array_values(array_filter((array) ($diagnostics['checks'] ?? array()), 'is_array'));
+        foreach ($checks as $check) {
+            if ('error' === ($check['id'] ?? '') && 'error' === ($check['status'] ?? '')) {
+                $blocking['generate_404'] = 'A última verificação não confirmou o 404 da origem.';
+            }
+            if ('dependencies' === ($check['id'] ?? '') && in_array($check['status'] ?? '', array('warning', 'error'), true)) {
+                $blocking['require_local_dependencies'] = 'O diagnóstico registrou dependências externas ou inspeção incompleta.';
+            }
+        }
+        $audit = (array) get_option(Gamb_Static_Auditor::PUBLICATION_OPTION, array());
+        foreach ((array) ($audit['findings'] ?? array()) as $finding) {
+            if ('unresolved_shortcode' === ($finding['code'] ?? '')) {
+                $blocking['audit_unresolved_shortcodes'] = 'A última auditoria encontrou um shortcode não renderizado.';
+            }
+            if ('unresolved_cms_reference' === ($finding['code'] ?? '')) {
+                $blocking['guard_strict_static_html'] = 'A última auditoria encontrou uma referência interna não resolvida.';
+            }
+        }
+        return $blocking;
+    }
+
     private function checkbox($key, $label, $options)
     {
-        echo '<label class="gamb-setting"><input type="checkbox" data-opt="' . esc_attr($key) . '" ' . checked($options[$key], true, false) . '> <span>' . esc_html($label) . '</span></label>';
+        $can_block = in_array($key, self::PUBLICATION_BLOCK_FIELDS, true);
+        echo '<label class="gamb-setting"' . ($can_block ? ' data-blocking-label="' . esc_attr($key) . '"' : '') . '><input type="checkbox" data-opt="' . esc_attr($key) . '"' . ($can_block ? ' data-blocking-option="' . esc_attr($key) . '"' : '') . ' ' . checked($options[$key], true, false) . '> <span>' . esc_html($label) . ($can_block ? self::publication_field_marker() : '') . '</span></label>';
     }
     private function input($key, $label, $options, $type = 'text')
     {
-        echo '<label class="gamb-field" for="gamb-' . esc_attr($key) . '">' . esc_html($label) . '</label><input class="regular-text" id="gamb-' . esc_attr($key) . '" type="' . esc_attr($type) . '" data-opt="' . esc_attr($key) . '" value="' . esc_attr($options[$key]) . '">';
+        $can_block = in_array($key, self::PUBLICATION_BLOCK_FIELDS, true);
+        echo '<label class="gamb-field" for="gamb-' . esc_attr($key) . '"' . ($can_block ? ' data-blocking-label="' . esc_attr($key) . '"' : '') . '>' . esc_html($label) . ($can_block ? self::publication_field_marker() : '') . '</label><input class="regular-text" id="gamb-' . esc_attr($key) . '" type="' . esc_attr($type) . '" data-opt="' . esc_attr($key) . '"' . ($can_block ? ' data-blocking-option="' . esc_attr($key) . '"' : '') . ' value="' . esc_attr($options[$key]) . '">';
     }
     /** Resume evidências registradas, sem executar diagnóstico ou alterar configurações. */
     public static function section_badges(): array
@@ -460,14 +495,14 @@ class Admin_Controller
         $guard_target = 'diagnostics';
         if ($audit_error) {
             $guard_target = 'publication-audit';
-            $guard = $badge('error', 'Impedimento', 'error', 'A auditoria registrou impedimentos. Abra Análises e auditoria > Auditoria da publicação para ver documento, etapa, causa provável e como resolver.');
+            $guard = $badge('error', 'Impedimento', 'error', 'A auditoria registrou impedimentos. Abra Análises e auditoria > Auditoria HTML estático para ver documento, etapa, causa provável e como resolver.');
         } elseif ('error' !== $guard['tone']) {
             if (get_option(Gamb_Static_Auditor::PENDING_OPTION, false) || (!empty($audit['checked_at']) && ($audit['version'] ?? '') !== GAMB_STATIC_WP_VERSION)) {
                 $guard_target = 'publication-audit';
                 $guard = $badge('stale', 'Revalidar', 'warning', 'Há uma revalidação de segurança pendente. Execute a auditoria.');
             } elseif ($audit_warning) {
                 $guard_target = 'publication-audit';
-                $guard = $badge('warning', 'Atenção', 'warning', 'A auditoria registrou alertas. Consulte Auditoria da publicação.');
+                $guard = $badge('warning', 'Atenção', 'warning', 'A auditoria registrou alertas. Consulte Auditoria HTML estático.');
             } elseif ('success' === $guard['tone']) {
                 if (empty($audit['checked_at']) || true !== ($audit['success'] ?? null) || (int) ($audit['documents'] ?? 0) < 1) {
                     $guard = $badge('unknown', 'Não auditado', 'neutral', 'Execute a auditoria sobre os documentos da publicação estática.');
@@ -519,26 +554,25 @@ class Admin_Controller
                         <nav class="gamb-admin-nav" aria-label="Conversão estática">
                             <button type="button" class="button" data-tab="settings" aria-controls="panel-settings" aria-pressed="true">Destino e endereços</button>
                             <button type="button" class="button" data-tab="publication" aria-controls="panel-publication" aria-pressed="false">Visão geral da publicação</button>
-                            <button type="button" class="button" data-tab="activity" aria-controls="panel-activity" aria-pressed="false">Registro de atividades</button>
                             <button type="button" class="button" data-tab="conversion" aria-controls="panel-conversion" aria-pressed="false">Conteúdo e conversão</button>
                             <button type="button" class="button" data-tab="automation" aria-controls="panel-automation" aria-pressed="false">Automação e notificações</button>
                             <button type="button" class="button" data-tab="performance" aria-controls="panel-performance" aria-pressed="false">Integridade e desempenho</button>
+                            <button type="button" class="button" data-tab="updates" aria-controls="panel-updates" aria-pressed="false">Atualizações do plugin</button>
                         </nav>
                     </details>
                     <details class="gamb-sidebox" name="gamb-sections">
-                        <summary><span>2. Guard/Segurança</span><button type="button" class="gamb-badge" data-section-badge="guard" aria-live="polite" title="<?php echo esc_attr($sections['guard']['message']); ?>" data-tone="<?php echo esc_attr($sections['guard']['tone']); ?>"><?php echo esc_html($sections['guard']['label']); ?></button></summary>
+                        <summary><span>2. Guard/Segurança</span></summary>
                         <nav class="gamb-admin-nav" aria-label="Controles de segurança">
                             <button type="button" class="button" data-tab="guard" aria-controls="panel-guard" aria-pressed="false">Controles de exposição</button>
-                            <button type="button" class="button" data-tab="updates" aria-controls="panel-updates" aria-pressed="false">Atualizações do plugin</button>
                             <button type="button" class="button" data-tab="audit" aria-controls="panel-audit" aria-pressed="false">Configuração da auditoria</button>
                             <button type="button" class="button" data-tab="monitor" aria-controls="panel-monitor" aria-pressed="false">Monitor da versão WP</button>
                             <button type="button" class="button" data-tab="backup" aria-controls="panel-backup" aria-pressed="false">Gerenciador de backups</button>
                         </nav>
                     </details>
                     <details class="gamb-sidebox gamb-analysis-box" name="gamb-sections">
-                        <summary><span>3. Análises e auditoria</span></summary>
+                        <summary><span>3. Análises e auditoria</span><button type="button" class="gamb-badge" data-section-badge="guard" aria-live="polite" title="<?php echo esc_attr($sections['guard']['message']); ?>" data-tone="<?php echo esc_attr($sections['guard']['tone']); ?>"><?php echo esc_html($sections['guard']['label']); ?></button></summary>
                         <nav class="gamb-admin-nav" aria-label="Análises e auditoria">
-                            <?php foreach (array('destination-audit'=>'Auditoria','analysis'=>'Resumo e pendências','publication-audit'=>'Auditoria da publicação','origin-audit'=>'Auditoria da origem','diagnostics'=>'Diagnóstico da instalação','dependencies'=>'Dependências externas','files'=>'Arquivos publicados') as $tab=>$label) : ?>
+                            <?php foreach (array('activity'=>'Registro de atividades','destination-audit'=>'Auditoria','analysis'=>'Resumo e pendências','publication-audit'=>'Auditoria HTML estático','origin-audit'=>'Auditoria HTML WordPress','diagnostics'=>'Diagnóstico da instalação','dependencies'=>'Dependências externas','files'=>'Arquivos publicados') as $tab=>$label) : ?>
                             <button type="button" class="button" data-tab="<?php echo esc_attr($tab); ?>" aria-controls="panel-<?php echo esc_attr($tab); ?>" aria-pressed="false"><?php echo esc_html($label); ?></button>
                             <?php endforeach; ?>
                         </nav>
@@ -558,7 +592,13 @@ class Admin_Controller
                             <button type="button" class="button button-primary gamb-run-export-btn">Converter &amp; Publicar Agora</button>
                         </div>
                     </details>
-                    <div class="gamb-sidebox gamb-plugin-control"><button type="button" class="button gamb-state-btn" role="switch" aria-checked="<?php echo Plugin_State::paused()?'false':'true'; ?>" data-plugin-toggle <?php disabled(!current_user_can('activate_plugins')); ?>>Plugin <span data-plugin-label><?php echo Plugin_State::paused()?'pausado':'ativo'; ?></span></button><p class="gamb-help" data-plugin-message><?php echo esc_html(Plugin_State::status()['message']); ?></p></div>
+                    <?php $plugin_state = Plugin_State::status(); $plugin_admin = current_user_can('activate_plugins'); ?>
+                    <div class="gamb-sidebox gamb-plugin-control" tabindex="0" role="group" aria-label="Estado do plugin" aria-describedby="gamb-plugin-state-help">
+                        <button type="button" class="button gamb-state-btn gamb-plugin-switch" role="switch" aria-label="Gamb WP Static Guard" aria-describedby="gamb-plugin-state-help" aria-checked="<?php echo $plugin_state['paused']?'false':'true'; ?>" data-plugin-toggle data-can-activate="<?php echo $plugin_admin?'true':'false'; ?>" <?php disabled(!$plugin_admin || !$plugin_state['can_toggle']); ?>>
+                            <span class="gamb-plugin-switch-track" aria-hidden="true"></span><span>Plugin <span data-plugin-label><?php echo $plugin_state['paused']?'pausado':'ativo'; ?></span></span>
+                        </button>
+                        <p id="gamb-plugin-state-help" class="gamb-help" role="status" data-plugin-message><?php echo esc_html($plugin_state['message']); ?></p>
+                    </div>
                 </aside>
                 <div class="gamb-content">
                     <section class="gamb-panel" id="panel-publication" aria-labelledby="gamb-publication-heading" hidden>
@@ -617,17 +657,17 @@ class Admin_Controller
                         <a class="button" data-report-download="summary">Baixar relatório completo (JSON)</a>
                     </section>
                     <section class="gamb-panel" id="panel-settings" data-settings-panel>
-                        <h2>Destino e endereços</h2>
+                        <h2>Destino e endereços</h2><p class="gamb-help"><strong class="gamb-blocking-marker">*</strong> Pode impedir a publicação. Se houver impedimento, o campo aparece em vermelho com o motivo.</p>
                         <p class="gamb-callout" data-destination-review role="status">Confira e confirme o destino antes de converter. Alterações no destino exigem nova confirmação.</p>
                         <div class="gamb-callout gamb-project-mode">
-                            <div class="gamb-project-row"><div><label class="gamb-field" for="gamb-public-site-mode">Conteúdo na URL principal da instalação</label>
-                            <select id="gamb-public-site-mode" data-opt="public_site_mode"><?php if(($options['public_site_mode']??'')==='wordpress'): ?><option value="wordpress" selected>WordPress na URL principal</option><?php endif; ?><option value="static" <?php selected($options['public_site_mode']??'static','static'); ?>>Publicação estática na URL principal</option></select></div>
+                            <div class="gamb-project-row"><div><label class="gamb-field" for="gamb-public-site-mode" data-blocking-label="public_site_mode">Conteúdo na URL principal da instalação<?php echo self::publication_field_marker(); ?></label>
+                            <select id="gamb-public-site-mode" data-opt="public_site_mode" data-blocking-option="public_site_mode"><?php if(($options['public_site_mode']??'')==='wordpress'): ?><option value="wordpress" selected>WordPress na URL principal</option><?php endif; ?><option value="static" <?php selected($options['public_site_mode']??'static','static'); ?>>Publicação estática na URL principal</option></select></div>
                             <p>Endereço usado neste acesso  <a href="<?php echo esc_url(home_url('/')); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html(home_url('/')); ?></a></p></div>
                             <p data-public-site-status><?php echo esc_html(Publication_View::status()['message']); ?></p>
                             <small>Primeiro, salve o destino e conclua uma exportação completa com entrega local. Depois, selecione a publicação estática e salve. Após a troca, use o acesso privado para conferir o WordPress original.</small>
                         </div>
                         <fieldset class="gamb-origin-section"><legend>1. Endereço da publicação</legend>
-                            <div class="gamb-url-editor"><div><label class="gamb-field" for="gamb-public-url">URL pública completa</label><input id="gamb-public-url" type="url" data-public-url <?php if(!self::public_url_status()['custom'])echo 'readonly'; ?> value="<?php echo esc_attr($saved_public_url?:Origin_Context::canonical()); ?>" placeholder="https://site.exemplo.org/portal/"></div>
+                            <div class="gamb-url-editor"><div><label class="gamb-field" for="gamb-public-url" data-blocking-label="public_url">URL pública completa<?php echo self::publication_field_marker(); ?></label><input id="gamb-public-url" type="url" data-public-url data-blocking-option="public_url" <?php if(!self::public_url_status()['custom'])echo 'readonly'; ?> value="<?php echo esc_attr($saved_public_url?:Origin_Context::canonical()); ?>" placeholder="https://site.exemplo.org/portal/"></div>
                             <button type="button" class="button gamb-state-btn" role="switch" aria-checked="<?php echo self::public_url_status()['custom']?'true':'false'; ?>" data-use-project-url data-project-url="<?php echo esc_url(Origin_Context::canonical()); ?>">URL personalizada: <span data-public-url-mode><?php echo self::public_url_status()['custom']?'ativada':'desativada'; ?></span></button></div>
                             <p class="gamb-help" data-public-url-message role="status">A URL padrão fica bloqueada para edição. Para personalizar, ative o switch. Mudanças de URL exigem confirmação e são salvas automaticamente ao sair do campo.</p>
                             <h3>WordPress original</h3>
@@ -637,7 +677,7 @@ class Admin_Controller
                         <fieldset class="gamb-origin-section" id="gamb-delivery-section"><legend>2. Entrega e ambiente</legend>
                         <p>Escolha onde o site será entregue. Depois, defina como os links funcionarão e se esta cópia já é para o público.</p>
                         <p class="gamb-help gamb-destination-address"><span data-proposed-url></span> <span data-saved-address hidden>Salvo: <a data-publication-url href="<?php echo esc_url($public_url); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html($public_url); ?></a></span></p>
-                        <label class="gamb-field" for="gamb-delivery">Como entregar o site</label><select id="gamb-delivery" data-opt="delivery_method" aria-describedby="gamb-delivery-help">
+                        <label class="gamb-field" for="gamb-delivery" data-blocking-label="delivery_method">Como entregar o site<?php echo self::publication_field_marker(); ?></label><select id="gamb-delivery" data-opt="delivery_method" data-blocking-option="delivery_method" aria-describedby="gamb-delivery-help">
                             <option value="local" <?php selected($options['delivery_method'], 'local'); ?>>Pasta neste servidor</option>
                             <option value="zip" <?php selected($options['delivery_method'], 'zip'); ?>>Baixar arquivo ZIP</option>
                         </select>
@@ -651,7 +691,7 @@ class Admin_Controller
                         <p class="gamb-callout" data-delivery-zip <?php if($options['delivery_method']!=='zip')echo 'hidden'; ?>>No modo ZIP, a pasta de publicação não é usada. Salve a configuração e execute a conversão; ao concluir, baixe o pacote gerado para publicar no outro servidor.</p>
                         <div class="gamb-form-grid">
                         <div>
-                            <label class="gamb-field" for="gamb-url-type">Como os links serão gravados</label><select id="gamb-url-type" data-opt="destination_url_type" aria-describedby="gamb-delivery-format-help">
+                            <label class="gamb-field" for="gamb-url-type" data-blocking-label="destination_url_type">Como os links serão gravados<?php echo self::publication_field_marker(); ?></label><select id="gamb-url-type" data-opt="destination_url_type" data-blocking-option="destination_url_type" aria-describedby="gamb-delivery-format-help">
                                 <option value="relative" <?php selected($options['destination_url_type'], 'relative'); ?>>Links do site (recomendado)</option>
                                 <option value="absolute" <?php selected($options['destination_url_type'], 'absolute'); ?>>URL completa</option>
                                 <option value="offline" <?php selected($options['destination_url_type'], 'offline'); ?>>Links entre arquivos</option>
@@ -662,7 +702,7 @@ class Admin_Controller
                         <input type="hidden" data-opt="destination_host" value="<?php echo esc_attr($options['destination_host']); ?>">
                         <input type="hidden" data-opt="destination_scheme" value="<?php echo esc_attr($options['destination_scheme']); ?>">
                         <div>
-                            <label class="gamb-field" for="gamb-environment">Finalidade desta publicação</label><select id="gamb-environment" data-opt="destination_environment" aria-describedby="gamb-delivery-environment-help">
+                            <label class="gamb-field" for="gamb-environment" data-blocking-label="destination_environment">Finalidade desta publicação<?php echo self::publication_field_marker(); ?></label><select id="gamb-environment" data-opt="destination_environment" data-blocking-option="destination_environment" aria-describedby="gamb-delivery-environment-help">
                                 <option value="production" <?php selected($options['destination_environment'], 'production'); ?>>Site oficial (produção)</option>
                                 <option value="preview" <?php selected($options['destination_environment'], 'preview'); ?>>Demonstração (preview)</option>
                                 <option value="homologation" <?php selected($options['destination_environment'], 'homologation'); ?>>Testes (homologação)</option>
@@ -675,9 +715,9 @@ class Admin_Controller
                         </fieldset>
                     </section>
                     <section class="gamb-panel" id="panel-conversion" data-settings-panel hidden>
-                        <h2>Conteúdo e conversão</h2>
-                        <fieldset>
-                            <legend>Tipos de conteúdo</legend><?php foreach (get_post_types(array('public' => true), 'objects') as $post_type) : if ('attachment' === $post_type->name) {
+                        <h2>Conteúdo e conversão</h2><p class="gamb-help"><strong class="gamb-blocking-marker">*</strong> Pode impedir a publicação. Se houver impedimento, o campo aparece em vermelho com o motivo.</p>
+                        <fieldset data-blocking-option="post_types">
+                            <legend data-blocking-label="post_types">Tipos de conteúdo<?php echo self::publication_field_marker(); ?></legend><?php foreach (get_post_types(array('public' => true), 'objects') as $post_type) : if ('attachment' === $post_type->name) {
                                                                         continue;
                                                                     } ?><label class="gamb-setting"><input class="gamb-pt-checkbox" type="checkbox" value="<?php echo esc_attr($post_type->name); ?>" <?php checked((empty($options['post_types']) || in_array($post_type->name, (array) $options['post_types'], true))); ?>> <?php echo esc_html($post_type->label); ?></label><?php endforeach; ?>
                         </fieldset>
@@ -710,7 +750,7 @@ class Admin_Controller
                         <p class="gamb-help">SRI local permanece ativo por padrão. A desativação local não altera a integridade de recursos externos.</p>
                     </section>
                     <section class="gamb-panel" id="panel-guard" data-settings-panel hidden>
-                        <h2>Controles de exposição</h2>
+                        <h2>Controles de exposição</h2><p class="gamb-help"><strong class="gamb-blocking-marker">*</strong> Pode impedir a publicação. Se houver impedimento, o campo aparece em vermelho com o motivo.</p>
                         <p>Os recursos publicados continuam públicos. Endereços opacos reduzem a identificação de caminhos; não substituem autenticação, autorização ou análise de segurança.</p>
                         <?php foreach (array('guard_active_on_live_site' => 'Aplicar tratamento também nas páginas públicas da origem', 'guard_universal_token_cloaking' => 'Reescrever recursos para endereços opacos', 'guard_strict_static_html' => 'Interromper entrega com referências internas não resolvidas', 'guard_clean_body_classes' => 'Remover classes nativas do corpo, após validar a dependência do tema', 'guard_remove_block_styles' => 'Remover estilos nativos de blocos, somente se o tema não os utilizar', 'hide_comments' => 'Remover comentários HTML na saída pública', 'guard_security_headers' => 'Aplicar cabeçalhos de segurança', 'guard_restrict_rest_api' => 'Restringir consulta anônima aos recursos administrativos da API') as $key => $label) {
                             $this->checkbox($key, $label, $options);
@@ -771,7 +811,7 @@ class Admin_Controller
                         </div></div>
                     </section>
                     <section class="gamb-panel" id="panel-audit" data-settings-panel hidden>
-                        <h2>Configuração da auditoria</h2>
+                        <h2>Configuração da auditoria</h2><p class="gamb-help"><strong class="gamb-blocking-marker">*</strong> Pode impedir a publicação. Se houver impedimento, o campo aparece em vermelho com o motivo.</p>
                         <p>Defina as exceções necessárias ao tema e os shortcodes que precisam estar renderizados. Os resultados ficam em Análises e auditoria.</p>
                         <?php $this->input('sanitizer_style_whitelist', 'IDs de estilos nativos preservados, separados por espaços', $options);
                         $this->input('audit_unresolved_shortcodes', 'Shortcodes não resolvidos que devem bloquear a publicação, sem colchetes', $options); ?>
@@ -797,16 +837,16 @@ class Admin_Controller
                     </section>
                     <section class="gamb-panel" id="panel-analysis" hidden>
                         <h2>Análises e auditoria</h2><p>Consulte as causas dos alertas, a cobertura de cada verificação e as providências recomendadas. Os relatórios desta área são administrativos e podem conter a estrutura da publicação.</p>
-                        <div class="gamb-callout"><strong>Auditoria da publicação</strong><p data-analysis-audit>Carregando evidências registradas.</p><button type="button" class="button button-primary" data-open-panel="publication-audit">Abrir relatório detalhado</button></div>
+                        <div class="gamb-callout"><strong>Auditoria HTML estático</strong><p data-analysis-audit>Carregando evidências registradas.</p><button type="button" class="button button-primary" data-open-panel="publication-audit">Abrir relatório detalhado</button></div>
                         <h3>Pendências e causas do status STATIC</h3><ul data-analysis-alerts></ul>
                         <div class="gamb-action-row"><button type="button" class="button" data-open-panel="diagnostics">Diagnóstico da instalação</button><button type="button" class="button" data-open-panel="dependencies">Avaliar dependências</button><a class="button" data-report-download="summary">Baixar todas as evidências (JSON)</a></div>
                     </section>
                     <section class="gamb-panel" id="panel-publication-audit" hidden>
-                        <h2>Auditoria da publicação</h2><p>Durante a exportação, o gate examina o buffer original e o HTML final antes da entrega. A verificação abaixo lê os documentos HTML presentes na pasta local salva, sem alterá-los. Ela interrompe a inspeção no primeiro impedimento crítico; documentos restantes ficam sem certificação.</p>
+                        <h2>Auditoria HTML estático</h2><p>Durante a exportação, o gate examina o buffer original e o HTML final antes da entrega. A verificação abaixo lê os documentos HTML presentes na pasta local salva, sem alterá-los. Ela interrompe a inspeção no primeiro impedimento crítico; documentos restantes ficam sem certificação.</p>
                         <div class="gamb-action-row"><button type="button" class="button button-primary" data-run-publication-audit>Auditar arquivos publicados</button><a class="button" data-report-download="publication">Baixar auditoria (JSON)</a></div><div data-audit-report="publication" aria-live="polite"></div>
                     </section>
                     <section class="gamb-panel" id="panel-origin-audit" hidden>
-                        <h2>Auditoria da origem</h2><p>Revalida a captura da Home e, se a entrega incluir uma página 404 personalizada, também testa uma rota inexistente. Não substitui a auditoria dos arquivos entregues nem verifica todas as páginas do site.</p>
+                        <h2>Auditoria HTML WordPress</h2><p>Revalida a captura da Home e, se a entrega incluir uma página 404 personalizada, também testa uma rota inexistente. Não substitui a auditoria dos arquivos entregues nem verifica todas as páginas do site.</p>
                         <div class="gamb-action-row"><button type="button" class="button button-primary" data-run-audit>Revalidar origem agora</button><a class="button" data-report-download="origin">Baixar auditoria (JSON)</a></div><div data-audit-report="origin" aria-live="polite"></div>
                     </section>
                     <section class="gamb-panel" id="panel-files" hidden>

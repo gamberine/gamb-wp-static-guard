@@ -31,6 +31,12 @@ $audit=$approved; $audit['findings']=array(array('severity'=>'WARNING')); $cases
 $audit=$approved; $audit['version']='0.0.0'; $cases[]=array('Auditoria de outra versão',$good,$audit,false,'success','warning');
 $audit=$approved; $audit['documents']=0; $cases[]=array('Não aprovar zero documentos',$good,$audit,false,'success','neutral');
 try {
+    Audit::begin('processing');
+    Audit::record_unresolved_reference('https://example.test/news/?fixture=not-for-report');
+    Audit::processing_failure();
+    $blocked = get_option(Audit::PUBLICATION_OPTION);
+    expect($blocked['findings'][0]['code'] === 'unresolved_cms_reference' && $blocked['findings'][0]['source'] === '/news/', 'Registrar o motivo e a rota sem parâmetros.');
+    expect(isset(Admin::configuration_blockers()['guard_strict_static_html']), 'Ligar o impedimento ao controle de exposição correspondente.');
     foreach ($cases as [$name,$installation,$audit,$pending,$static_tone,$guard_tone]) {
         unset($GLOBALS['fixture_options'][Audit::PUBLICATION_OPTION]);
         $GLOBALS['fixture_options'][Installation::REPORT_OPTION]=$installation;

@@ -123,6 +123,21 @@ expect( $engine->capture_response_is_valid( home_url( '/manual.html' ), 200, '' 
 if ( ! function_exists( 'wp_remote_get' ) ) {
     function wp_remote_get($url, $args) { return array($url, $args); }
 }
+expect(\GambWPStaticGuard\Options::get_default_options()['generate_404'] === false, 'Instalações novas deixam o modelo 404 desmarcado por padrão.');
+$probe_fixture = $GLOBALS['fixture_options'];
+$probe_original_options = $options->get_all();
+try {
+    $GLOBALS['fixture_options'] = array();
+    expect(\GambWPStaticGuard\Options::reinstance()->get('generate_404') === false, 'Primeira inicialização não exige o 404 personalizado.');
+    $GLOBALS['fixture_options'][\GambWPStaticGuard\Options::OPTION_KEY] = array('generate_404' => true);
+    expect(\GambWPStaticGuard\Options::reinstance()->get('generate_404') === true, 'Uma instalação que marcou o modelo 404 mantém a escolha.');
+    $GLOBALS['fixture_options'][\GambWPStaticGuard\Options::OPTION_KEY] = array('generate_404' => false);
+    expect(\GambWPStaticGuard\Options::reinstance()->get('generate_404') === false, 'Uma instalação que desmarcou o modelo 404 mantém a escolha.');
+} finally {
+    $GLOBALS['fixture_options'] = $probe_fixture;
+    $options = \GambWPStaticGuard\Options::reinstance();
+    foreach ($probe_original_options as $key => $value) { $options->set($key, $value); }
+}
 $saved_generate_404 = $options->get('generate_404');
 $options->set('generate_404', false);
 expect(array_keys(\GambWPStaticGuard\Frontend_Policy::capture_probe_urls()) === array('home'), 'Sem modelo 404 na entrega, não exigir a captura do erro da origem.');

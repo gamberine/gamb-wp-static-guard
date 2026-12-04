@@ -139,6 +139,18 @@ final class Gamb_Static_Auditor {
         update_option(self::$scope==='origin'?self::ORIGIN_OPTION:self::PUBLICATION_OPTION,$report,false);
         return $report;
     }
+    public static function record_unresolved_reference(string $source): void {
+        $code = 'unresolved_cms_reference';
+        $document = self::safe_source($source);
+        self::$controls[$code]['checked'] = (self::$controls[$code]['checked'] ?? 0) + 1;
+        self::$controls[$code]['failed'] = (self::$controls[$code]['failed'] ?? 0) + 1;
+        if (count(self::$records) < 5000) {
+            self::$records[] = array('source'=>$document, 'stage'=>'final', 'success'=>false, 'checks'=>1, 'failures'=>array($code));
+        }
+        if (count(self::$findings) < 100) {
+            self::$findings[] = array('severity'=>'CRITICAL', 'code'=>$code, 'source'=>$document, 'stage'=>'final');
+        }
+    }
     public static function processing_failure(): void {
         if (!self::$findings) { self::$findings[] = array('severity' => 'CRITICAL', 'code' => 'export_processing_failed', 'source' => 'export'); }
         self::save(false);
@@ -184,7 +196,7 @@ final class Gamb_Static_Auditor {
                 if (is_wp_error($response) || !Static_Engine::get_instance()->capture_response_is_valid($url, wp_remote_retrieve_response_code($response), wp_remote_retrieve_header($response, 'x-gamb-static-context'), 'error' === $kind)) { throw new \RuntimeException('Contexto da origem incompatível com a revalidação.'); }
                 $html = (string)wp_remote_retrieve_body($response);
                 self::assert_safe($html, $url, 'home' === $kind);
-                $html = Frontend_Policy::postprocess_html(Gamb_Security_Suite::get_instance()->cloak_html_content($html));
+                $html = Frontend_Policy::postprocess_html(Gamb_Security_Suite::get_instance()->cloak_html_content($html), $url);
                 self::assert_safe($html, $url, 'home' === $kind, true);
             }
             Operation_Progress::phase('audit',$phases,$phases,0,1,'Consolidando os resultados da auditoria.');

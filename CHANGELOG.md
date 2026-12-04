@@ -2,6 +2,15 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.2 — 04/12/2026
+
+- Mantém o WordPress na URL principal de instalações novas até existir uma entrega estática local válida e a troca ser confirmada.
+- Modelo 404 personalizado opcional e desmarcado por padrão; mantém escolhas salvas e distingue respostas 200, redirecionamentos e falta de confirmação da captura.
+- Campos que podem bloquear a publicação sinalizados; o motivo aparece no campo quando houver impedimento identificado. O auditor permanece ativo.
+- Switch de pausa com orientação em foco ou hover, liberado após uma entrega local completa e válida; reativação preservada.
+- Atualizações do plugin em STATIC/Conversão, Registro de atividades em Análises e os nomes Auditoria HTML WordPress e Auditoria HTML estático.
+- Ajustes pontuais de alinhamento da lixeira do token e da ajuda de Escopo da Conversão.
+
 ## 5.6.1 — 03/12/2026
 
 - Entrega e ambiente com opções descritas em linguagem direta, explicações visíveis e resumo contextual.

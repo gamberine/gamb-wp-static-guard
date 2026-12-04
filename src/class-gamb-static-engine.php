@@ -186,7 +186,7 @@ class Static_Engine {
 				// Aplica camuflagem GUARD (tokenização /v/<token>, limpeza de comentários, sanitização DOM)
 				Gamb_Static_Auditor::assert_safe( $html, $url, untrailingslashit( $url ) === untrailingslashit( home_url( '/' ) ) );
 				$html = Installation_Checks::complete_document( $html, untrailingslashit( $url ) === untrailingslashit( home_url( '/' ) ), '404.html' === $rel_file );
-				$processed_html = Frontend_Policy::postprocess_html( $guard->cloak_html_content( $html ) );
+				$processed_html = Frontend_Policy::postprocess_html( $guard->cloak_html_content( $html ), $url );
 				$guard->register_tokens_in_content( $processed_html );
 				$dependency_audit->inspect_html( $processed_html, $url );
 
@@ -445,7 +445,7 @@ class Static_Engine {
 			}
 
 			// Página 404 estática
-			if ( $opts->get( "generate_404", true ) ) {
+			if ( $opts->get( "generate_404", false ) ) {
 				$add_url( home_url( "/gamb-static-guard-missing-page-404/" ), "404.html" );
 			}
 		}
