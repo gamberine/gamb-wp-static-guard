@@ -24,6 +24,20 @@ if (class_exists('ZipArchive')) {
         };
         $defaults = $options->get_all();
         try {
+            $js = 'document.documentElement.dataset.fixture = "ok";';
+            $trusted = array_replace($files,array('index.html'=>str_replace('</head>','<script defer src="v/local_test"></script></head>',$html),'v/local_test'=>$js,'v/local_test.js'=>$js,'search-index.json'=>'[]'));
+            $zip($trusted);
+            expect(array_keys(Import::review($zipPath,$base,'production','site')) === array('index.html','style.css','v/local_test','v/local_test.js','search-index.json'), 'Perfil confiável aceita JS local e alias idêntico.');
+            expect(strpos(Import::content_policy('site'), "script-src 'self'") !== false && strpos(Import::content_policy('passive'),'script-src') === false, 'CSP diferencia perfil do site e perfil passivo.');
+            $reject(static function() use ($zipPath,$base) { Import::review($zipPath,$base,'production'); }, 'Perfil padrão não aceita JavaScript.');
+            $zip(array_replace($trusted,array('v/local_test'=>'conteúdo diferente')));
+            $reject(static function() use ($zipPath,$base) { Import::review($zipPath,$base,'production','site'); }, 'Não aceita alias divergente.');
+            $zip(array_replace($trusted,array('v/local_test.css'=>$js)));
+            $reject(static function() use ($zipPath,$base) { Import::review($zipPath,$base,'production','site'); }, 'Não aceita alias ambíguo.');
+            $zip($trusted + array('config.ini'=>'fixture'));
+            $reject(static function() use ($zipPath,$base) { Import::review($zipPath,$base,'production','site'); }, 'Não aceita configuração de servidor.');
+            $zip($trusted + array('static/icon.svg'=>'<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L4 4"/></svg>'));
+            expect(isset(Import::review($zipPath,$base,'production','site')['static/icon.svg']), 'SVG passivo pode ser incluído.');
             $zip($files);
             $review = Import::review($zipPath,$base,'production');
             expect(array_keys($review) === array('index.html','style.css'), 'Só HTML/CSS saem da revisão.');
