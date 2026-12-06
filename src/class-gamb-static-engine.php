@@ -582,12 +582,26 @@ class Static_Engine {
 		$target_path = rtrim( (string) wp_parse_url( $target, PHP_URL_PATH ), '/' );
 		$depth = substr_count( ltrim( str_replace( '\\', '/', $rel_file ), '/' ), '/' );
 		$prefix = 'absolute' === $mode ? rtrim( $target, '/' ) : ( 'offline' === $mode ? ( $depth ? str_repeat( '../', $depth ) : './' ) : $target_path );
-		// Canonicals are metadata, never navigation: preserve their absolute URLs.
-		$canonicals = array();
-		$html = preg_replace_callback( '~<link\b(?:[^>"\x27]|"[^"]*"|\x27[^\x27]*\x27)*>~i', static function( $m ) use ( &$canonicals ) {
+		// Preserve metadata verbatim while rewriting URLs used for navigation and assets.
+		$metadata = array();
+		$html = preg_replace_callback( '~<link\b(?:[^>"\x27]|"[^"]*"|\x27[^\x27]*\x27)*>~i', static function( $m ) use ( &$metadata ) {
 			if ( ! Installation_Checks::canonical_tag( $m[0] ) ) { return $m[0]; }
-			$key = '<!--GAMB_CANONICAL_' . count( $canonicals ) . '-->'; $canonicals[$key] = $m[0]; return $key;
+			$key = '<!--GAMB_METADATA_' . count( $metadata ) . '-->'; $metadata[$key] = $m[0]; return $key;
 		}, $html );
+		$html = preg_replace_callback(
+			'~<meta\b(?:[^>"\x27]|"[^"]*"|\x27[^\x27]*\x27)*>|(<script\b(?:[^>"\x27]|"[^"]*"|\x27[^\x27]*\x27)*>).*?</script\s*>~is',
+			static function( $match ) use ( &$metadata ) {
+				$tag = $match[1] ?? $match[0];
+				$pattern = isset( $match[1] )
+					? '~\s+type\s*=\s*(?:"application/ld\+json"|\x27application/ld\+json\x27|application/ld\+json)(?=\s|/?>)~i'
+					: '~\s+(?:property\s*=\s*(?:"og:[^"]*"|\x27og:[^\x27]*\x27|og:[^\s>]+)|name\s*=\s*(?:"twitter:[^"]*"|\x27twitter:[^\x27]*\x27|twitter:[^\s>]+))~i';
+				if ( ! preg_match( $pattern, $tag ) ) { return $match[0]; }
+				$key = '<!--GAMB_METADATA_' . count( $metadata ) . '-->';
+				$metadata[$key] = $match[0];
+				return $key;
+			},
+			$html
+		);
 		$rewrite = static function( $url ) use ( $home, $target, $source_path, $target_path, $prefix, $mode ) {
 			$resolved = str_starts_with( $url, '//' ) ? wp_parse_url( $home, PHP_URL_SCHEME ) . ':' . $url : $url;
 			$parts = wp_parse_url( $resolved );
@@ -606,7 +620,7 @@ class Static_Engine {
 		// Consume entire absolute URLs first; never match a source-looking path inside an external URL.
 		$html = preg_replace_callback( '~(?<![A-Za-z0-9_:/.\x5c-])(?:https?://|//|/)[^\s"\x27<>\\\\()]*~i', static fn( $m ) => $rewrite( $m[0] ), $html );
 		$html = preg_replace_callback( '~(?<![A-Za-z0-9_:/.\x5c-])(?:https?:\\\\/\\\\/|\\\\/\\\\/|\\\\/)[^\s"\x27<>]*~i', static fn( $m ) => str_replace( '/', '\\/', $rewrite( str_replace( '\\/', '/', $m[0] ) ) ), $html );
-		return strtr( $html, $canonicals );
+		return strtr( $html, $metadata );
 	}
 
 	/** Preserve executable JavaScript when this delivery does not move it. */
@@ -880,6 +894,18 @@ class Static_Engine {
 		if ( strpos( $html, 'id="gamb-static-search"' ) !== false || stripos( $html, '</body>' ) === false ) {
 			return $html;
 		}
+		if ( stripos( $html, '<input' ) === false ) { return $html; }
+		$has_search = false;
+		foreach ( Gamb_DOM_Parser::parse( $html )->getElementsByTagName( 'input' ) as $input ) {
+			$type = strtolower( $input->getAttribute( 'type' ) );
+			$classes = preg_split( '/\s+/', $input->getAttribute( 'class' ), -1, PREG_SPLIT_NO_EMPTY );
+			if ( $type === 'hidden' || $input->hasAttribute( 'hidden' ) || $input->hasAttribute( 'disabled' ) ) { continue; }
+			if ( $type === 'search' || $input->getAttribute( 'name' ) === 's' || in_array( 'search-field', $classes, true ) ) {
+				$has_search = true;
+				break;
+			}
+		}
+		if ( ! $has_search ) { return $html; }
 		$src = $this->apply_url_replacement_mode( home_url( '/static/search.js' ), 'index.html' );
 		$index = $this->apply_url_replacement_mode( home_url( '/search-index.json' ), 'index.html' );
 		$script = '<script id="gamb-static-search" defer src="' . esc_url( $src ) . '" data-index="' . esc_url( $index ) . '"></script>';
