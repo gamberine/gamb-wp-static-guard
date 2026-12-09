@@ -930,3 +930,26 @@
     border-color: currentColor;
 }
 .gamb-admin .gamb-directory-actions .button:not(:disabled):hover { background: #f1f5f9; }
+/* Keep the dependency blocker below the checkbox label at any panel width. */
+.gamb-admin .gamb-setting[data-blocking-label="require_local_dependencies"][data-blocking-active="true"] {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: start;
+    row-gap: 0;
+}
+.gamb-admin .gamb-setting[data-blocking-label="require_local_dependencies"] > .gamb-blocking-reason {
+    grid-column: 2;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.gamb-admin [data-shortcode-picker] { margin-block: .5rem 1rem; }
+.gamb-admin .gamb-shortcode-controls,
+.gamb-admin .gamb-shortcode-tags { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .5rem; }
+.gamb-admin .gamb-shortcode-tag { border-radius: 1em; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.gamb-admin .gamb-shortcode-tag[aria-pressed="true"] {
+    color: #fff;
+    background: var(--gamb-accent, #3545a1);
+    border-color: var(--gamb-accent, #3545a1);
+    font-weight: 700;
+}

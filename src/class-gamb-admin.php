@@ -449,6 +449,15 @@ class Admin_Controller
         $can_block = in_array($key, self::PUBLICATION_BLOCK_FIELDS, true);
         echo '<label class="gamb-setting"' . ($can_block ? ' data-blocking-label="' . esc_attr($key) . '"' : '') . '><input type="checkbox" data-opt="' . esc_attr($key) . '"' . ($can_block ? ' data-blocking-option="' . esc_attr($key) . '"' : '') . ' ' . checked($options[$key], true, false) . '> <span>' . esc_html($label) . ($can_block ? self::publication_field_marker() : '') . '</span></label>';
     }
+
+    private function shortcode_picker(): void
+    {
+        global $shortcode_tags;
+        $registered = array_keys((array) $shortcode_tags);
+        $registered = array_values(array_filter(array_map('strval', $registered), static fn(string $name): bool => (bool) preg_match('/^[a-zA-Z0-9_-]+$/D', $name)));
+        sort($registered, SORT_NATURAL | SORT_FLAG_CASE);
+        echo '<div data-shortcode-picker="' . esc_attr((string) wp_json_encode($registered)) . '" hidden></div>';
+    }
     private function input($key, $label, $options, $type = 'text')
     {
         $can_block = in_array($key, self::PUBLICATION_BLOCK_FIELDS, true);
@@ -841,7 +850,9 @@ class Admin_Controller
                         <h2>Configuração da auditoria</h2><p class="gamb-help"><strong class="gamb-blocking-marker">*</strong> Pode impedir a publicação. Se houver impedimento, o campo aparece em vermelho com o motivo.</p>
                         <p>Defina as exceções necessárias ao tema e os shortcodes que precisam estar renderizados. Os resultados ficam em Análises e auditoria.</p>
                         <?php $this->input('sanitizer_style_whitelist', 'IDs de estilos nativos preservados, separados por espaços', $options);
-                        $this->input('audit_unresolved_shortcodes', 'Shortcodes não resolvidos que devem bloquear a publicação, sem colchetes', $options); ?>
+                        $this->input('audit_unresolved_shortcodes', 'Shortcodes não resolvidos que devem bloquear a publicação', $options);
+                        $this->shortcode_picker();
+                        ?>
                         <p>O gate examina o buffer original e o HTML final. Um impedimento CRITICAL interrompe a entrega e preserva a publicação existente.</p>
                         <button type="button" class="button" data-open-panel="publication-audit">Abrir resultados da publicação</button>
                     </section>

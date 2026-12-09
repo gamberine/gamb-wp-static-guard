@@ -88,6 +88,75 @@
     }
     root.querySelectorAll('.gamb-save-settings-btn').forEach(function(b){b.addEventListener('click',save);});
     root.addEventListener('input',changed);root.addEventListener('change',changed);
+
+    function initShortcodePicker(){
+      var picker=root.querySelector('[data-shortcode-picker]');
+      if(!picker)return;
+      var field=root.querySelector('[data-opt="audit_unresolved_shortcodes"]');
+      if(!field)return;
+      var registered;
+      try{registered=JSON.parse(picker.dataset.shortcodePicker);}catch(error){return;}
+      if(!Array.isArray(registered))return;
+      var selected=new Set(field.value.split(/[\s,]+/).filter(Boolean));
+      var registeredSet=new Set(registered), names=Array.from(new Set(registered.concat(Array.from(selected))));
+      function element(tag,content,cls){
+        var node=document.createElement(tag);
+        node.textContent=content;
+        if(cls)node.className=cls;
+        return node;
+      }
+      var hint=element('p','Opcional. Selecione apenas os shortcodes que devem impedir a publicação quando não forem renderizados.','gamb-help');
+      hint.id='gamb-shortcode-picker-hint';
+      picker.setAttribute('role','group');
+      picker.setAttribute('aria-label','Shortcodes que podem impedir a publicação');
+      picker.setAttribute('aria-describedby',hint.id);
+      picker.appendChild(hint);
+      if(!names.length){
+        picker.appendChild(element('p','Nenhum shortcode compatível registrado neste WordPress.','gamb-help'));
+        field.hidden=true;
+        picker.hidden=false;
+        return;
+      }
+      var controls=element('div','','gamb-shortcode-controls'), all=element('button','','button');
+      all.type='button';
+      controls.appendChild(all);
+      var status=element('span','','gamb-help');
+      status.setAttribute('role','status');
+      controls.appendChild(status);
+      picker.appendChild(controls);
+      var list=element('div','','gamb-shortcode-tags'), tags=new Map();
+      picker.appendChild(list);
+      names.forEach(function(name){
+        var tag=element('button','['+name+']'+(registeredSet.has(name)?'':' (não registrado)'),'button gamb-shortcode-tag');
+        tag.type='button';
+        tags.set(name,tag);
+        list.appendChild(tag);
+        tag.addEventListener('click',function(){
+          if(selected.has(name))selected.delete(name);else selected.add(name);
+          commitSelection();
+        });
+      });
+      function render(){
+        tags.forEach(function(tag,name){tag.setAttribute('aria-pressed',String(selected.has(name)));});
+        all.textContent=selected.size===names.length?'Limpar seleção':'Selecionar todos';
+        status.textContent=selected.size+' de '+names.length+' selecionados';
+      }
+      function commitSelection(){
+        field.value=names.filter(function(name){return selected.has(name);}).join(', ');
+        field.dispatchEvent(new Event('change',{bubbles:true}));
+        render();
+      }
+      all.addEventListener('click',function(){
+        if(selected.size===names.length)selected.clear();
+        else names.forEach(function(name){selected.add(name);});
+        commitSelection();
+      });
+      render();
+      field.hidden=true;
+      picker.hidden=false;
+    }
+    initShortcodePicker();
+
     window.addEventListener('beforeunload',function(e){if(dirty){e.preventDefault();e.returnValue='';}});
     pluginButton.addEventListener('click',function(){
       if(pluginButton.disabled||api.isBusy()||urlSaving)return;
