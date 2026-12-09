@@ -18,7 +18,7 @@ h2{margin-top:0}
 </head>
 <body><main>
 <h1>Gamb WP Static Guard</h1>
-<p>Versão 5.6.5 · 4 de dezembro de 2026</p>
+<p>Versão 6.0.0 · 9 de dezembro de 2026</p>
 <p>Exporte um site WordPress como HTML estático e confira os arquivos e cabeçalhos da publicação no painel.</p>
 <nav aria-label="Acesso ao projeto">
 <a href="manual.html">Abrir manual</a>
@@ -31,5 +31,5 @@ h2{margin-top:0}
 <li>Gera backups de banco, tema e extensões conforme a configuração disponível. O administrador do servidor pode separar backups e arquivos de trabalho do conteúdo público.</li></ul>
 <p>Requisitos do plugin: WordPress 6.2 ou superior e PHP 7.4 ou superior.</p>
 </section>
-<section id="novidades" tabindex="-1"><h2>Novidades da versão 5.6.5</h2><ul><li>Perfil confiável preserva filtros GET para páginas incluídas, ícones SVG e endereços mais longos de recursos do exportador, sem aceitar scripts inline, formulários de envio, PHP ou regras de servidor.</li></ul></section>
-</main></body></html>
+<section id="novidades" tabindex="-1"><h2>Novidades da versão 6.0.0</h2><ul><li>Inventário de páginas e recursos com referências HTML, srcset, CSS, SVG e atributos data-* declarados; aliases /v/ passam a arquivos estáticos com extensão, sem substituição cega de JavaScript ou navegação externa.</li><li>Geração bloqueia recursos obrigatórios ausentes, conteúdo incompatível com o tipo esperado e dependências externas não autorizadas; exclui arquivos privados e preserva a entrega anterior em falhas de geração ou cópia local.</li><li>Conector gera e valida somente o pacote, sem publicar, alterar roteamento, marcar publicação ou enviar notificações; exportações preservam a política existente do servidor.</li><li>Busca exige montagem ou configuração explícita, valida índice e escopo público, resolve resultados relativos ao índice e apresenta dados como texto; metadados sociais existentes acompanham o destino e SRI usa os bytes finais.</li><li>Diagnóstico identifica página, elemento, evidência e severidade, separa impedimentos, avisos e revisão editorial e informa dependências e inline para CSP, sem corrigir automaticamente IDs, ARIA, alt ou textos de terceiros.</li><li>Espera por entrega válida e erros públicos usam o modelo de erro ou uma página funcional do tema, substituem o conteúdo principal e preservam 403, 404 e 503 reais; recursos e API não recebem páginas HTML como sucesso.</li><li>Manual público e apresentação sincronizados pelo changelog, com validação em duas fixtures independentes e sem incorporar conteúdo ou configuração de instalações reais.</li></ul></section>
+<section><h2>Entrega autônoma e diagnóstico</h2><p>Inventário de referências e tipos, recursos estáticos independentes do WordPress, busca por ativação explícita e preservação da última entrega válida. O modo conector prepara o pacote sem publicar. Falhas públicas usam o layout disponível do tema e mantêm o status HTTP.</p><p>As revisões editoriais permanecem com os responsáveis pelo conteúdo; o diagnóstico não altera textos, ARIA ou alt automaticamente.</p></section></main></body></html>

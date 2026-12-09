@@ -42,3 +42,5 @@ jobs:
       - run: php tests/run.php
         env:
           GAMB_WP_HTML_API: tests/runtime/core-${{ matrix.wordpress }}/wordpress
+      - run: python3 tests/publication-error-http.py php
+      - run: python3 tests/package-verification.py

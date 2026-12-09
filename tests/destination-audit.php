@@ -49,6 +49,10 @@ require dirname(__DIR__).'/src/class-gamb-audit-connectors.php';
         $r=Connectors::consult($context,static fn()=>fixture_response(json_encode(array('target'=>'https://wrong.test/','scan_id'=>'11111111-1111-1111-1111-111111111111'))));expect($r[0]['state']==='unverified','Rejeitar alvo divergente.');
     }finally{
         putenv('GAMB_TENABLE_ACCESS_KEY');putenv('GAMB_TENABLE_SECRET_KEY');$GLOBALS['fixture_options']=$saved;foreach($settings as$key=>$value)$options->set($key,$value);
-        foreach(array_merge($paths,array('.gamb-static-files.json','backup.sql','debug.log','.env','internal.js')) as$file){if(is_file($root.'/'.$file))unlink($root.'/'.$file);}rmdir($root.'/interno');rmdir($root.'/v');rmdir($root);
+        $remove=static function(string $path,bool $directory=false):void{
+            for($attempt=0;$attempt<10;$attempt++){if($directory?@rmdir($path):@unlink($path))return;clearstatcache(true,$path);if(!file_exists($path)&&!is_link($path))return;usleep(50000);}
+            throw new RuntimeException('Falha ao limpar a fixture temporária de auditoria.');
+        };
+        foreach(array_merge($paths,array('.gamb-static-files.json','backup.sql','debug.log','.env','internal.js')) as$file){if(is_file($root.'/'.$file))$remove($root.'/'.$file);}$remove($root.'/interno',true);$remove($root.'/v',true);$remove($root,true);
     }
 })();

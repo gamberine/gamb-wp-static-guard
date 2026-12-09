@@ -128,6 +128,7 @@ class Gamb_Security_Suite {
 	public static function is_public_asset( $relative ) {
 		$relative = str_replace( "\\", "/", (string) $relative );
 		if ( preg_match( '~(?:^|/)(?:' . self::private_asset_pattern() . ')$~i', $relative ) ) { return false; }
+		if ( preg_match( '~(?:^|/)(?:config(?:uration)?|credentials?|secrets?)(?:[._-][A-Za-z0-9_-]+)?\.(?:json|js|mjs|xml)$~i', $relative ) ) { return false; }
 		if ( preg_match( '~(?:^|/)(?:\.[^/]*|gamb-(?:backups|static-guard-(?:backups|archive))|backups?(?:[-_][^/]*)?)(?:/|$)~i', $relative ) ) { return false; }
 		if ( preg_match( '/\.(?:php[0-9]*|phtml|phar)(?:\.|$)/i', basename( $relative ) ) ) { return false; }
 		$extension = strtolower( pathinfo( $relative, PATHINFO_EXTENSION ) );
@@ -212,6 +213,12 @@ class Gamb_Security_Suite {
 		}
 		$file_path = $info["disk"];
 		$ext       = strtolower( pathinfo( $file_path, PATHINFO_EXTENSION ) );
+		if ( in_array( $ext, array( 'css', 'js', 'mjs', 'json', 'svg', 'pdf' ), true ) ) {
+			$size = filesize( $file_path );
+			$data = $ext === 'pdf' ? (string) file_get_contents( $file_path, false, null, 0, 4096 ) : ( $size <= 20971520 ? (string) file_get_contents( $file_path ) : '' );
+			if ( $ext === 'pdf' && $size > 4096 ) { $data .= (string) file_get_contents( $file_path, false, null, -2048 ); }
+			if ( $data === '' || Output_Inventory::content_error( $info['rel'], $data ) !== null ) { status_header( 503 ); header( 'Content-Type: text/plain; charset=UTF-8' ); header( 'X-Content-Type-Options: nosniff' ); exit; }
+		}
 		if ( in_array( $ext, array( "php", "phtml", "phar", "inc", "sql", "env", "log", "ini", "sh" ), true ) ) {
 			status_header( 404 );
 			exit;
@@ -482,39 +489,6 @@ class Gamb_Security_Suite {
 			);
 		}
 
-		// 7. Desduplica IDs repetidos no mesmo documento HTML (Auditoria 3.1)
-		$seen_ids = array();
-		if ( $opts->get( "guard_dom_deduplicate_ids", true ) ) {
-			$html = preg_replace_callback(
-				"#(<[a-zA-Z0-9:-]+\\b[^>]*?\\bid=([\x27\"]))([^\x27\"]+)(\\2[^>]*>)#i",
-				function ( $m ) use ( &$seen_ids ) {
-					$id_val = $m[3];
-					if ( ! isset( $seen_ids[ $id_val ] ) ) {
-						$seen_ids[ $id_val ] = 1;
-						return $m[0];
-					}
-					$seen_ids[ $id_val ]++;
-					return $m[1] . $id_val . "-" . $seen_ids[ $id_val ] . $m[4];
-				},
-				$html
-			);
-		}
-
-		// 8. Corrige aria-labelledby órfãos em modais (Auditoria 3.3)
-		if ( $opts->get( "guard_dom_fix_orphan_aria", true ) ) {
-			$html = preg_replace_callback(
-				"#\\s+aria-labelledby=([\x27\"])([^\x27\"]+)\\1#i",
-				function ( $m ) use ( $seen_ids ) {
-					$ref_id = trim( $m[2] );
-					if ( ! empty( $seen_ids ) && isset( $seen_ids[ $ref_id ] ) ) {
-						return $m[0];
-					}
-					return " aria-label=\"Modal\"";
-				},
-				$html
-			);
-		}
-
 		// 9. Força rel="noopener noreferrer" em todos os links target="_blank" (Auditoria 3.4)
 		if ( $opts->get( "guard_dom_noopener_blank", true ) ) {
 			$html = preg_replace_callback(
@@ -534,29 +508,6 @@ class Gamb_Security_Suite {
 						return "<a" . $attrs . ">";
 					}
 					return "<a" . $attrs . " rel=\"noopener noreferrer\">";
-				},
-				$html
-			);
-		}
-
-		// 10. Garante alt="" e decoding="async" em tags <img> (Auditoria 3.3)
-		if ( $opts->get( "guard_dom_img_accessibility", true ) ) {
-			$html = preg_replace_callback(
-				"#<img\\b([^>]*)>#i",
-				function ( $m ) {
-					$attrs    = $m[1];
-					$self_cls = "";
-					if ( substr( rtrim( $attrs ), -1 ) === "/" ) {
-						$attrs    = rtrim( substr( rtrim( $attrs ), 0, -1 ) );
-						$self_cls = " /";
-					}
-					if ( stripos( $attrs, "alt=" ) === false ) {
-						$attrs .= " alt=\"\"";
-					}
-					if ( stripos( $attrs, "decoding=" ) === false ) {
-						$attrs .= " decoding=\"async\"";
-					}
-					return "<img" . $attrs . $self_cls . ">";
 				},
 				$html
 			);
@@ -606,6 +557,12 @@ class Gamb_Security_Suite {
 	}
 
 	public function rewrite_wp_paths_to_tokens( $text ) {
+        if (class_exists('\\WP_HTML_Tag_Processor') && preg_match('~<[A-Za-z][^>]*>~', $text)) {
+            return Output_Inventory::markup($text, function($url) { return $this->rewrite_wp_paths_to_tokens($url); }, Output_Inventory::custom_attributes(Options::instance()->get_all()));
+        }
+        if (preg_match('~url\(|@import\s~i', $text)) {
+            return Output_Inventory::css($text, function($url) { return $this->rewrite_wp_paths_to_tokens($url); });
+        }
 		$host            = (string) parse_url( home_url( "/" ), PHP_URL_HOST );
 		$stylesheet_slug = get_stylesheet();
 		$template_slug   = get_template();

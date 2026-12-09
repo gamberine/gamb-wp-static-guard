@@ -100,6 +100,23 @@ class Installation_Checks {
             }, $html );
             $html = preg_replace( '~</head\s*>~i', '<meta name="robots" content="noindex, nofollow" />' . "\n</head>", $html, 1 );
         }
+        $processor = new \WP_HTML_Tag_Processor( $html );
+        $source = home_url( '/' );
+        $destination = Static_Engine::get_instance()->public_base_url();
+        while ( $processor->next_tag( 'META' ) ) {
+            $name = strtolower( (string) ( $processor->get_attribute( 'property' ) ?: $processor->get_attribute( 'name' ) ) );
+            if ( ! preg_match( '/^(?:og:(?:url|image(?::url|:secure_url)?|video(?::url|:secure_url)?|audio(?::url|:secure_url)?)|twitter:(?:url|image(?::src)?|player(?::stream)?))$/D', $name ) ) { continue; }
+            $value = $processor->get_attribute( 'content' );
+            if ( ! is_string( $value ) || $value === '' ) { continue; }
+            $absolute = \WP_Http::make_absolute_url( $value, $source . $rel_file );
+            $path = (string) wp_parse_url( $absolute, PHP_URL_PATH );
+            $prefix = (string) wp_parse_url( $source, PHP_URL_PATH );
+            if ( Static_Engine::same_origin( $absolute, $source ) && str_starts_with( $path, $prefix ) ) {
+                $query=wp_parse_url($absolute,PHP_URL_QUERY);$fragment=wp_parse_url($absolute,PHP_URL_FRAGMENT);
+                $processor->set_attribute( 'content', $destination . ltrim( substr( $path, strlen( $prefix ) ), '/' ) . ( is_string($query)&&$query!=='' ? '?' . $query : '' ) . ( is_string($fragment)&&$fragment!=='' ? '#' . $fragment : '' ) );
+            }
+        }
+        $html = $processor->get_updated_html();
         return $html;
     }
 

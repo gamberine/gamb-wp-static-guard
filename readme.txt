@@ -4,7 +4,7 @@ Tags: static-site, export, security, local-search
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 5.6.5
+Stable tag: 6.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -37,6 +37,10 @@ Repositório, documentação e versões:
 https://github.com/gamberine/gamb-wp-static-guard
 
 == Registro de versões ==
+
+= 6.0.0 =
+Inventário e validação autônoma da saída, aliases estáticos com tipo, recuperação da entrega local, modo conector somente pacote, busca explícita, metadados por destino e páginas de erro no layout disponível do tema.
+
 
 = 5.6.2 =
 Mantém o WordPress no ar até uma primeira entrega estática válida. O modelo

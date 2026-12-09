@@ -100,9 +100,6 @@ class Frontend_Policy {
         if ( Options::instance()->get( 'hide_comments', true ) ) {
             $html = preg_replace( '~<!--(?!\s*\[if).*?-->~s', '', $html );
         }
-        $html = preg_replace_callback( '~\baria-label=(["\x27])(.*?)\1~is', static function( $match ) {
-            return 'aria-label=' . $match[1] . str_replace( array( '-', '-', '&#8211;', '&#8212;', '&mdash;', '&ndash;' ), '-', $match[2] ) . $match[1];
-        }, $html );
         $html = $guard->rewrite_mediaelement_export_path( $html );
         $html = $guard->rewrite_wp_paths_to_tokens( $html );
         $guard->register_tokens_in_content( $html );

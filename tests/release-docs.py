@@ -35,7 +35,8 @@ with TemporaryDirectory() as scratch:
     changelog_path.write_text(changelog_path.read_text(encoding="utf-8").replace(header, header.replace(" - ", " — "), 1), encoding="utf-8")
     assert render(fixture) == rendered
     manual = fixture / "assets/docs/manual.html"
-    manual.write_text(manual.read_text(encoding="utf-8").replace("Versão 5.6.5", "Versão 5.6.2.3").replace("publicada a versão 5.6.5", "publicada a versão 5.6.2.3"), encoding="utf-8")
+    current = re.search(r"^## (\d+(?:\.\d+){2,3})", original, re.M).group(1)
+    manual.write_text(manual.read_text(encoding="utf-8").replace("Versão " + current, "Versão 5.6.2.3").replace("a versão " + current, "a versão 5.6.2.3"), encoding="utf-8")
     assert render(fixture) == rendered
     readme = fixture / "readme.txt"
     readme.write_text(re.sub(r"^Stable tag: .*", "Stable tag: 0.0.0", readme.read_text(encoding="utf-8"), flags=re.M), encoding="utf-8")

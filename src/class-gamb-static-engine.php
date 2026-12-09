@@ -66,17 +66,17 @@ class Static_Engine {
 	 * @param int    $post_id ID do post quando $scope === 'single'.
 	 * @return array<string,mixed> Resultado detalhado da exportação.
 	 */
-	public function run_export( $scope = "", $post_id = 0, ?array $actor = null ) {
+	public function run_export( $scope = "", $post_id = 0, ?array $actor = null, bool $package_only = false ) {
         if (class_exists(Plugin_State::class) && Plugin_State::paused()) { return array('success'=>false,'message'=>'Plugin pausado. Reative o Static Guard antes de converter.'); }
         if (Publication_Destination::review_required()) { return array('success'=>false,'message'=>'Abra Destino e endereços, confira os campos e confirme a configuração antes de converter.'); }
-		if (!Operation_Progress::active()) { return Operation_Progress::background_export(function() use ($scope,$post_id,$actor) { return $this->run_export($scope,$post_id,$actor); }); }
+		if (!Operation_Progress::active()) { return Operation_Progress::background_export(function() use ($scope,$post_id,$actor,$package_only) { return $this->run_export($scope,$post_id,$actor,$package_only); }); }
 		$lock = @fopen( get_temp_dir() . 'gamb-static-' . md5( ABSPATH ) . '.lock', 'c' );
 		if ( ! $lock || ! flock( $lock, LOCK_EX | LOCK_NB ) ) {
 			if ( $lock ) { fclose( $lock ); }
 			return array( 'success' => false, 'message' => 'Já existe uma exportação em andamento ou o lock não pôde ser criado.' );
 		}
 		try {
-			return $this->perform_export( $scope, $post_id );
+			return $this->perform_export( $scope, $post_id, $package_only, $actor );
 		} catch ( \Throwable $error ) {
 			Gamb_Static_Auditor::processing_failure();
 			$message = str_starts_with( $error->getMessage(), 'CRITICAL:' ) ? $error->getMessage() : 'CRITICAL: falha no processamento da publicação. Consulte a auditoria. O destino foi preservado.';
@@ -92,7 +92,11 @@ class Static_Engine {
 		return ! Options::instance()->get( 'first_full_export_completed', false ) ? 'export' : $scope;
 	}
 
-	private function perform_export( $scope, $post_id ) {
+	public function run_connector_export( $scope = 'export', $post_id = 0 ): array {
+		return $this->run_export( $scope, $post_id, array( 'source' => 'Conector' ), true );
+	}
+
+	private function perform_export( $scope, $post_id, bool $package_only = false, ?array $actor = null ) {
 		$source_revision=Publication_Status::revision();
 		Operation_Progress::phase('export',1,6,0,1,'Validando a origem e preparando a publicação.');
 		Gamb_Static_Auditor::begin();
@@ -114,12 +118,13 @@ class Static_Engine {
 		}
 		$scope = $this->resolve_scope( $scope );
 		if ( 'update' === $scope ) { $scope = 'export'; }
-		if ( 'local' === $opts->get( 'delivery_method' ) ) {
+		$delivery_method = $package_only ? 'zip' : (string) $opts->get( 'delivery_method', 'zip' );
+		if ( 'local' === $delivery_method ) {
 			$destination = $this->validate_local_destination( $opts->get( 'local_dir', '' ) );
 			if ( is_wp_error( $destination ) ) {
 				return array( 'success' => false, 'message' => $destination->get_error_message() );
 			}
-		} elseif ( 'zip' !== $opts->get( 'delivery_method' ) ) {
+		} elseif ( 'zip' !== $delivery_method ) {
 			return array( 'success' => false, 'message' => 'Este motor implementa entrega local e ZIP. Selecione um desses destinos.' );
 		}
 		$archive_dir = trailingslashit( $opts->get_archive_dir() );
@@ -133,7 +138,7 @@ class Static_Engine {
 		$scope_label = isset( $scope_labels[ $scope ] ) ? $scope_labels[ $scope ] : $scope;
 
 		// Backup automático pré-exportação se ativado
-		if ( $opts->get( "auto_backup_before_export", false ) ) {
+		if ( ! $package_only && $opts->get( "auto_backup_before_export", false ) ) {
 			self::log_activity( "Criando backup preventivo do banco de dados (SQL) antes da exportação..." );
 			Backup_Service::create_backup( "db" );
 		}
@@ -150,6 +155,7 @@ class Static_Engine {
 		$exported_cnt = 0;
 		$page_failures = array();
 		$search_items = array();
+		$search_approved = array();
 		$dependency_audit = new Installation_Checks();
 
 		// 1. Sempre registra e materializa os ativos do tema (CSS, JS, fontes, imagens do layout)
@@ -199,8 +205,9 @@ class Static_Engine {
 					$item = $this->extract_search_item( $processed_html, $url_info["public_path"] );
 					if ( $item ) {
 						$search_items[] = $item;
+						$search_approved[] = $rel_file;
 					}
-					$processed_html = $this->inject_local_search_script( $processed_html );
+					$processed_html = $this->inject_local_search_script( $processed_html, $rel_file );
 				}
 
 				// Aplica Defer JS e Minificação HTML se ativados
@@ -252,7 +259,6 @@ class Static_Engine {
 		Operation_Progress::phase('export',4,6,0,1,'Materializando recursos e conferindo a integridade.');
 		$tokens_cnt   = $guard->materialize_cloaked_assets_in_archive( $archive_dir );
 		$exported_cnt += $tokens_cnt;
-		Installation_Checks::finalize_integrity( $archive_dir );
 		if ( 'theme' !== $scope ) {
 			$manual_path = Admin_Insights::MANUAL_PATH . 'index.html';
 			wp_mkdir_p( dirname( $archive_dir . $manual_path ) );
@@ -261,20 +267,22 @@ class Static_Engine {
             $this->write_export_file($archive_dir.Publication_View::RECEIPT,wp_json_encode(array('public_url'=>$this->public_base_url(),'environment'=>$opts->get('destination_environment','production'),'published_at'=>gmdate('c'))));
             $exported_cnt++;
 		}
-		Gamb_Static_Auditor::audit_directory( $archive_dir );
-
-		// 4. Escreve arquivos de blindagem de servidor (.htaccess e _headers) na raiz da exportação
-		$this->write_export_file( $archive_dir . ".htaccess", Gamb_Security_Suite::get_htaccess_content() );
-		$this->write_export_file( $archive_dir . "_headers", Gamb_Security_Suite::get_headers_file_content() );
-		$exported_cnt += 2;
+		$inventory = new Output_Inventory( $archive_dir, home_url( '/' ), $this->public_base_url(), (string) $opts->get( 'destination_url_type', 'relative' ), array_merge( $opts->get_all(), array( 'approved_search_pages' => $search_approved ) ) );
+		$inventory->prepare();
+		Installation_Checks::finalize_integrity( $archive_dir );
+		$inventory->refresh_hashes();
+		if ( 'theme' !== $scope ) { Gamb_Static_Auditor::audit_directory( $archive_dir ); }
+		else { Gamb_Static_Auditor::save( true ); }
 
 		// 5. Entrega no destino configurado (ZIP, Diretório Local, GitHub, AWS S3, FTP, SFTP)
-		$delivery_method = (string) $opts->get( "delivery_method", "zip" );
 		Operation_Progress::phase('export',5,6,0,1,'Entregando os arquivos no destino configurado.');
 		$deploy_result   = $this->deliver_archive( $archive_dir, $delivery_method, $scope );
 		if ( is_wp_error( $deploy_result ) ) {
 			self::log_activity( $deploy_result->get_error_message() );
 			return array( 'success' => false, 'message' => $deploy_result->get_error_message() );
+		}
+		if ( $package_only ) {
+			return array( 'success' => true, 'package_only' => true, 'delivery_method' => 'zip', 'download_url' => $deploy_result['download_url'], 'zip_size' => $deploy_result['size_formatted'], 'files_count' => count( $deploy_result['files'] ), 'message' => 'Pacote validado. Nenhuma publicação, notificação ou alteração de roteamento foi executada.' );
 		}
 
 		Operation_Progress::phase('export',6,6,0,1,'Registrando a publicação e notificando a conclusão.');
@@ -617,22 +625,19 @@ class Static_Engine {
 			$suffix = ( isset( $parts['query'] ) ? '?' . $parts['query'] : '' ) . ( isset( $parts['fragment'] ) ? '#' . $parts['fragment'] : '' );
 			return ( 'offline' === $mode ? $prefix . ltrim( $relative, '/' ) : $prefix . ( '' === $relative ? '/' : $relative ) ) . $suffix;
 		};
-		// Consume entire absolute URLs first; never match a source-looking path inside an external URL.
-		$html = preg_replace_callback( '~(?<![A-Za-z0-9_:/.\x5c-])(?:https?://|//|/)[^\s"\x27<>\\\\()]*~i', static fn( $m ) => $rewrite( $m[0] ), $html );
-		$html = preg_replace_callback( '~(?<![A-Za-z0-9_:/.\x5c-])(?:https?:\\\\/\\\\/|\\\\/\\\\/|\\\\/)[^\s"\x27<>]*~i', static fn( $m ) => str_replace( '/', '\\/', $rewrite( str_replace( '\\/', '/', $m[0] ) ) ), $html );
+		if ( preg_match( '~<[A-Za-z][^>]*>~', $html ) && class_exists( '\\WP_HTML_Tag_Processor' ) ) {
+			$html = Output_Inventory::markup( $html, static fn( $url ) => $rewrite( $url ), Output_Inventory::custom_attributes( Options::instance()->get_all() ) );
+		} elseif ( preg_match( '~url\(|@import\s~i', $html ) ) {
+			$html = Output_Inventory::css( $html, static fn( $url ) => $rewrite( $url ) );
+		} elseif ( preg_match( '~^(?:https?://|//|/)[^\s<>"\x27]*$~', $html ) ) {
+			$html = $rewrite( $html );
+		}
 		return strtr( $html, $metadata );
 	}
 
 	/** Preserve executable JavaScript when this delivery does not move it. */
 	public static function rewrite_exported_js( string $js, string $rel_file ): string {
-		$home = home_url( '/' );
-		$target = self::resolve_public_base( Options::instance()->get_all() );
-		if ( 'relative' === Options::instance()->get( 'destination_url_type', 'relative' )
-			&& self::same_origin( $home, $target )
-			&& rtrim( (string) wp_parse_url( $home, PHP_URL_PATH ), '/' ) === rtrim( (string) wp_parse_url( $target, PHP_URL_PATH ), '/' ) ) {
-			return $js;
-		}
-		return self::get_instance()->apply_url_replacement_mode( $js, $rel_file );
+		return $js;
 	}
 
 	public function write_export_file( $path, $contents ) {
@@ -713,12 +718,9 @@ class Static_Engine {
 			$local_dir = $this->validate_local_destination( $opts->get( 'local_dir', '' ) );
 			if ( is_wp_error( $local_dir ) ) { return $local_dir; }
 			if ( "" !== $local_dir && is_dir( $local_dir ) ) {
-				$changed = array();
-				if ( ! $this->copy_directory_all( $archive_dir, $local_dir, $changed ) ) {
-					return new \WP_Error( "copy_failed", "Falha ao copiar arquivos para o destino local." );
-				}
-				$manifest = $this->update_local_manifest( $archive_dir, $local_dir, $scope );
-				if ( is_wp_error( $manifest ) ) { return $manifest; }
+				try {
+					$changed = Local_Delivery::publish( $archive_dir, $local_dir, 'export' === $scope && $opts->get( 'clear_directory_before_export', true ), static function( $done, $total ) { Operation_Progress::checkpoint(); Operation_Progress::phase( 'export', 5, 6, $done, $total, 'Entregando arquivos com recuperação.' ); } );
+				} catch ( \Throwable $error ) { self::log_activity( $error->getMessage() ); return new \WP_Error( 'copy_failed', 'A entrega local foi interrompida. Consulte o registro e confira a recuperação da publicação anterior antes de tentar novamente.' ); }
 				if ( 'export' === $scope && $opts->get( 'public_site_mode' ) === 'static' && Publication_View::file_list( $local_dir, $opts->get_all(), $imported ) !== null && ! $imported ) { delete_option( Static_Import::OPTION ); }
 				return array( "delivered" => "local", "path" => $local_dir, 'files' => $changed );
 			}
@@ -729,7 +731,7 @@ class Static_Engine {
 		}
 		// Gera pacote ZIP para download imediato
 		$base_dir = Storage::directory( 'packages' );
-		$zip_name = "gamb-static-" . $scope . "-" . gmdate( "Y-m-d-His" ) . ".zip";
+		$zip_name = "gamb-static-" . $scope . "-" . gmdate( "Y-m-d-His" ) . '-' . bin2hex( random_bytes( 4 ) ) . ".zip";
 		$zip_path = trailingslashit( $base_dir ) . $zip_name;
 		if ( file_exists( $zip_path ) || is_link( $zip_path ) ) { return new \WP_Error( 'zip_exists', 'Já existe um pacote com esse nome. Tente novamente.' ); }
 
@@ -759,7 +761,7 @@ class Static_Engine {
 			}
 		} else {
 			// WordPress ships PclZip; a global PHP extension change is unnecessary.
-			require_once ABSPATH . 'wp-admin/includes/class-pclzip.php';
+			if ( ! class_exists( '\\PclZip' ) ) { require_once ABSPATH . 'wp-admin/includes/class-pclzip.php'; }
 			$zip = new \PclZip( $zip_path );
 			if ( 0 === $zip->create( $files, PCLZIP_OPT_REMOVE_PATH, untrailingslashit( wp_normalize_path( $archive_dir ) ) ) ) {
 				if ( is_file( $zip_path ) ) { @unlink( $zip_path ); }
@@ -890,25 +892,32 @@ class Static_Engine {
 		);
 	}
 
-	private function inject_local_search_script( $html ) {
+	private function inject_local_search_script( $html, $rel_file = 'index.html' ) {
 		if ( strpos( $html, 'id="gamb-static-search"' ) !== false || stripos( $html, '</body>' ) === false ) {
 			return $html;
 		}
 		if ( stripos( $html, '<input' ) === false ) { return $html; }
+		$bind_theme = (bool) Options::instance()->get( 'search_bind_theme_fields', false );
 		$has_search = false;
 		foreach ( Gamb_DOM_Parser::parse( $html )->getElementsByTagName( 'input' ) as $input ) {
 			$type = strtolower( (string) $input->getAttribute( 'type' ) );
 			$classes = preg_split( '/\s+/', (string) $input->getAttribute( 'class' ), -1, PREG_SPLIT_NO_EMPTY );
 			if ( $type === 'hidden' || $input->hasAttribute( 'hidden' ) || $input->hasAttribute( 'disabled' ) ) { continue; }
+			$mounted = false;
+			for ( $node = $input; $node && method_exists( $node, 'hasAttribute' ); $node = $node->parentNode ) {
+				if ( $node->hasAttribute( 'data-gamb-search' ) ) { $mounted = true; }
+				if ( $node->hasAttribute( 'hidden' ) ) { $mounted = false; break; }
+			}
+			if ( ! $bind_theme && ! $mounted ) { continue; }
 			if ( $type === 'search' || $input->getAttribute( 'name' ) === 's' || in_array( 'search-field', $classes, true ) ) {
 				$has_search = true;
 				break;
 			}
 		}
 		if ( ! $has_search ) { return $html; }
-		$src = $this->apply_url_replacement_mode( home_url( '/static/search.js' ), 'index.html' );
-		$index = $this->apply_url_replacement_mode( home_url( '/search-index.json' ), 'index.html' );
-		$script = '<script id="gamb-static-search" defer src="' . esc_url( $src ) . '" data-index="' . esc_url( $index ) . '"></script>';
+		$src = $this->apply_url_replacement_mode( home_url( '/static/search.js' ), $rel_file );
+		$index = $this->apply_url_replacement_mode( home_url( '/search-index.json' ), $rel_file );
+		$script = '<script id="gamb-static-search" defer src="' . esc_url( $src ) . '" data-bind-theme="' . ( $bind_theme ? '1' : '0' ) . '" data-index="' . esc_url( $index ) . '"></script>';
 		return preg_replace( '#</body>#i', $script . '</body>', $html, 1 );
 	}
 

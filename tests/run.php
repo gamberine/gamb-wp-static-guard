@@ -45,6 +45,9 @@ require dirname( __DIR__ ) . '/src/class-gamb-static-engine.php';
 require dirname( __DIR__ ) . '/src/class-gamb-backup-service.php';
 require dirname( __DIR__ ) . '/src/class-gamb-installation-checks.php';
 require dirname( __DIR__ ) . '/src/class-gamb-dom-parser.php';
+require dirname( __DIR__ ) . '/src/class-gamb-output-inventory.php';
+require dirname( __DIR__ ) . '/src/class-gamb-local-delivery.php';
+require dirname( __DIR__ ) . '/src/class-gamb-publication-error.php';
 require dirname( __DIR__ ) . '/src/class-gamb-static-sanitizer.php';
 require dirname( __DIR__ ) . '/src/class-gamb-static-auditor.php';
 require dirname( __DIR__ ) . '/src/class-gamb-static-import.php';
@@ -214,4 +217,5 @@ expect($GLOBALS['fixture_sent_mail'][1][0] === 'editor@example.test', 'Respeitar
 expect(str_contains($mail_options->get('archive_status_messages')[0]['message'], 'não conseguiu enviar'), 'Registrar falha de envio.');
 require __DIR__ . '/storage.php';
 require __DIR__ . '/static-import.php';
+require __DIR__ . '/autonomous.php';
 echo $checks . " verificações independentes concluídas.\n";
