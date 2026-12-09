@@ -12,8 +12,8 @@ if version != 'latest' and not re.fullmatch(r'\d+\.\d+(?:\.\d+)?', version):
 url = 'https://wordpress.org/latest.zip' if version == 'latest' else f'https://wordpress.org/wordpress-{version}.zip'
 root = (Path(__file__).resolve().parents[1] / 'tests/runtime' / ('core-' + version)).resolve()
 with urllib.request.urlopen(url, timeout=60) as response:
-    data = response.read(40 * 1024 * 1024 + 1)
-if len(data) > 40 * 1024 * 1024:
+    data = response.read(64 * 1024 * 1024 + 1)
+if len(data) > 64 * 1024 * 1024:
     raise ValueError('Fixture excedeu o limite de tamanho.')
 with zipfile.ZipFile(io.BytesIO(data)) as archive:
     for item in archive.infolist():
