@@ -214,4 +214,5 @@ expect($GLOBALS['fixture_sent_mail'][1][0] === 'editor@example.test', 'Respeitar
 expect(str_contains($mail_options->get('archive_status_messages')[0]['message'], 'não conseguiu enviar'), 'Registrar falha de envio.');
 require __DIR__ . '/storage.php';
 require __DIR__ . '/static-import.php';
+require __DIR__ . '/hsts.php';
 echo $checks . " verificações independentes concluídas.\n";

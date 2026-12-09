@@ -25,6 +25,24 @@ require dirname(__DIR__).'/src/class-gamb-audit-connectors.php';
         expect($find($result,'mime-docx')[0]['state']==='approved','MIME e nosniff do DOCX.');
         expect($find($result,'version')[0]['state']==='attention','Divulgação de versão sinalizada.');
         expect($find($result,'waf')[0]['state']==='unverified'&&str_contains($find($result,'waf')[0]['observed'],'WAF não confirmado'),'Proxy é indício, sem alegação de WAF.');
+        foreach(array(
+            'max-age=31536000'=>'attention',
+            'max-age=31536000; includeSubDomains'=>'approved',
+            'includeSubDomains; MAX-AGE = 63072000'=>'approved',
+            'max-age=300; includeSubDomains'=>'attention',
+            'max-age=31536000; includeSubDomains=0'=>'attention',
+            'max-age=31536000; x-includeSubDomains'=>'attention',
+            'x-max-age=31536000; includeSubDomains'=>'attention',
+            'max-age=31536000junk; includeSubDomains'=>'attention',
+            'max-age=0; max-age=31536000; includeSubDomains'=>'attention',
+        )as$hsts=>$state){
+            $http=$makeHttp();
+            $result=(new Defensive(static function($url,$args)use($http,$hsts){$response=$http($url,$args);$response['headers']['strict-transport-security']=$hsts;return $response;}))->inspect($context);
+            expect($find($result,'strict-transport-security')[0]['state']===$state,'Validar diretivas HSTS completas: '.$hsts);
+        }
+        $httpContext=$context;$httpContext['public_url']=str_replace('https://','http://',$base);
+        $result=(new Defensive(static fn()=>fixture_response('',200,array('strict-transport-security'=>'max-age=31536000; includeSubDomains'))))->inspect($httpContext);
+        expect($find($result,'strict-transport-security')[0]['state']==='attention','HSTS recebido por HTTP não comprova proteção.');
         $write('max-image-preview:large',$hash);$context['environment']='production';$calls=array();
         $result=(new Defensive($makeHttp('')))->inspect($context);expect($find($result,'robots-meta')[0]['state']==='approved'&&$find($result,'robots-header')[0]['state']==='approved','Produção indexável preservada.');
         $write('noindex, nofollow',$hash);$result=(new Defensive($makeHttp()))->inspect($context);expect($find($result,'robots-meta')[0]['state']==='failed'&&$find($result,'robots-header')[0]['state']==='failed','Produção com noindex inesperado sinalizada.');

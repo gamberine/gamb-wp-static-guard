@@ -2,6 +2,12 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.6 - 09/12/2026
+
+- Unifica o HSTS da origem HTTPS, do Apache e do arquivo `_headers` com `max-age=31536000; includeSubDomains`, corrigindo a pol?tica permissiva identificada pelo scanner. Preserva a emiss?o HTTPS da origem e do Apache, sem adicionar `preload`.
+- A auditoria defensiva sinaliza a aus?ncia de `includeSubDomains`, dura??o insuficiente e diretivas semelhantes ou malformadas, em vez de aprovar somente o prazo.
+- Documenta a necessidade de reexportar entregas existentes e conferir o cabe?alho efetivo no servidor, CDN ou proxy. N?o altera automaticamente sites publicados nem configura??es de infraestrutura.
+
 ## 5.6.5 - 04/12/2026
 
 - Perfil confiável preserva filtros GET para páginas incluídas, ícones SVG e endereços mais longos de recursos do exportador, sem aceitar scripts inline, formulários de envio, PHP ou regras de servidor.
