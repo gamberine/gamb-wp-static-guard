@@ -43,3 +43,8 @@ Validações da consolidação:
 - Shortcodes no Chromium: interação por teclado, envio para uma API simulada, motivo de impedimento abaixo do rótulo e ausência de transbordamento.
 
 Os ensaios de interface utilizaram fixtures e CSS real. Não constituem homologação autenticada em produção. A instalação e o conteúdo editorial do portal não receberam as alterações da futura 6.0.
+
+
+## Preparação seguinte
+
+A solicitação seguinte acrescentou exportação autônoma, diagnóstico e páginas públicas de erro no layout disponível do tema. O pacote 6.0.0 foi preparado na branch de trabalho, com manuais e apresentação sincronizados. A instalação e a base estável permanecem preservadas. O escopo recebido também contém a instrução de não publicar release; a publicação depende do esclarecimento dessa instrução. Consulte `VALIDATION-6.0.0.md` para o escopo e os resultados.

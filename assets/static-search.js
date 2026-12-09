@@ -3,11 +3,29 @@
   var script = document.getElementById('gamb-static-search');
   if (!script) return;
   var index;
+  function indexAddress() {
+    var url = new URL(script.getAttribute('data-index'), location.href);
+    if (url.origin !== location.origin || !/^https?:$/.test(url.protocol) || url.username || url.password) throw new Error('Endereço do índice inválido');
+    return url;
+  }
   function load() {
     if (!index) {
-      index = fetch(script.getAttribute('data-index')).then(function (response) {
+      var address;
+      try { address = indexAddress(); } catch (error) { return Promise.reject(error); }
+      index = fetch(address.href).then(function (response) {
         if (!response.ok) throw new Error('Busca indisponível');
-        return response.json();
+        return response.text().then(function (body) {
+          if (body.length > 8388608) throw new Error('Índice fora do limite');
+          var items = JSON.parse(body);
+          if (!Array.isArray(items) || items.length > 10000) throw new Error('Índice inválido');
+          return items.filter(function (item) {
+            if (!item || typeof item !== 'object') return false;
+            if (!['url', 'title', 'content', 'excerpt'].every(function (key) { return typeof item[key] === 'string'; })) return false;
+            if (item.url.length > 2048 || item.title.length > 1000 || item.content.length > 16000 || item.excerpt.length > 2000) return false;
+            try { var url = new URL(item.url, address); return /^https?:$/.test(url.protocol) && url.origin === location.origin && !url.username && !url.password; }
+            catch (error) { return false; }
+          });
+        });
       });
     }
     return index;
@@ -17,6 +35,7 @@
   }
   function initialize() {
     document.querySelectorAll('input[name="s"], input[type="search"], input.search-field').forEach(function (input, number) {
+      if (script.getAttribute('data-bind-theme') !== '1' && !input.closest('[data-gamb-search]')) return;
       if (input.disabled || input.hidden || input.type === 'hidden') return;
       var landmark = input.closest('[role="search"], search') || input.form || input.parentElement;
       if (!landmark.hasAttribute('role') && landmark.tagName !== 'SEARCH') landmark.setAttribute('role', 'search');
@@ -73,7 +92,7 @@
             var row = document.createElement('div');
             row.style.cssText = 'padding:8px;border-bottom:1px solid #f1f5f9';
             var link = document.createElement('a');
-            var url = new URL(hit.url, location.href);
+            var url = new URL(hit.url, indexAddress());
             if (url.origin !== location.origin) return;
             link.href = url.href;
             link.textContent = hit.title;

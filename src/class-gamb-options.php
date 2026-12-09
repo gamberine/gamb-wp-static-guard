@@ -8,7 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Gamb WP Static Guard - Gerenciador Central de Opções e Perfil Padrão Seguro (v5.6.5).
+ * Gamb WP Static Guard - Gerenciador Central de Opções e Perfil Padrão Seguro (v6.0.0).
  *
  * Mantém compatibilidade com a chave 'gamb-wp-static-guard' no wp_options e separa claramente
  * as configurações de 1. STATIC (Conversão & Publicação) e 2. GUARD (Ocultação & Segurança).
@@ -17,7 +17,7 @@ class Options {
 
 	const OPTION_KEY  = 'gamb_wp_static_guard';
 	const VERSION_KEY = 'gamb_wp_static_guard_profile_version';
-	const VERSION     = '5.6.5';
+	const VERSION     = '6.0.0';
 
 	private static $instance = null;
 	private $options = array();
@@ -63,6 +63,9 @@ class Options {
 			'force_replace_url'                => true,
 			'clear_directory_before_export'    => true,
 			'delivery_method'                  => 'local', // local | zip
+			'static_url_attributes'            => '',
+			'static_external_hosts'            => '',
+			'search_bind_theme_fields'         => false,
 			'local_dir'                        => '',
 			'smart_crawl'                      => true,
 			'crawlers'                         => array(

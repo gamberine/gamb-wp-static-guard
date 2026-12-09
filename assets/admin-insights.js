@@ -28,13 +28,23 @@
       put('[data-inventory-summary]',p.processed_units+' unidades na última execução; '+p.count+' arquivos no manifesto. '+p.message);
       list('[data-analysis-alerts]',d.alerts||[],'Nenhum alerta no diagnóstico registrado. Confira a data e a cobertura antes de publicar.');
       list('[data-installation-checks]',(d.installation.checks||[]).map(function(c){return Object.assign({},c,{label:({ok:'Verificado',warning:'Atenção',error:'Impedimento'}[c.status]||'Informação')+' · '+(c.id||''),how_to_fix:(d.alerts.find(function(a){return a.id===c.id;})||{}).how_to_fix});}),'Diagnóstico ainda não realizado.');put('[data-diagnostics-time]',time(d.installation.checked_at)||'Não realizada');
-      report('publication',d.publication_audit);report('origin',d.origin_audit);var audit=d.publication_audit||{};put('[data-analysis-audit]',audit.checked_at?(audit.success?'Aprovada nos controles executados. ':'Há impedimentos. Consulte abaixo o documento, a etapa, a causa provável e como resolver. ')+(audit.documents||0)+' documento(s) final(is) aprovado(s). Verificação: '+time(audit.checked_at)+'.':d.previous_audit.checked_at?'Existe um relatório anterior sem distinção de escopo. Revalide a publicação para obter evidências detalhadas.':'A publicação ainda não possui relatório neste escopo.');
+      outputInventory(d.output_inventory);report('publication',d.publication_audit);report('origin',d.origin_audit);var audit=d.publication_audit||{};put('[data-analysis-audit]',audit.checked_at?(audit.success?'Aprovada nos controles executados. ':'Há impedimentos. Consulte abaixo o documento, a etapa, a causa provável e como resolver. ')+(audit.documents||0)+' documento(s) final(is) aprovado(s). Verificação: '+time(audit.checked_at)+'.':d.previous_audit.checked_at?'Existe um relatório anterior sem distinção de escopo. Revalide a publicação para obter evidências detalhadas.':'A publicação ainda não possui relatório neste escopo.');
       put('[data-dependency-count]',String((dep.dependencies||[]).length));put('[data-navigation-count]',String(dep.external_navigation_count||0));put('[data-dependency-state]',dep.limited?'Inspeção incompleta':dep.checked_at||dep.scope?'Escopo limitado a HTML e CSS':'Ainda não verificado');put('[data-dependency-summary]',(dep.checked_at?'Verificação: '+time(dep.checked_at)+'. ':'')+(dep.scope||'Execute o diagnóstico ou uma publicação completa para atualizar a inspeção.')+(dep.limited?' O limite da inspeção foi atingido; o resultado não é completo.':''));
       var links=root.querySelector('[data-dependency-list]');links.replaceChildren();(dep.dependencies||[]).forEach(function(r){links.appendChild(node('li',r.kind+': '+r.url+(r.source?' · Encontrado em '+r.source:'')));});if(!(dep.dependencies||[]).length)links.appendChild(node('li','Nenhum recurso externo encontrado no escopo inspecionado.'));
       var nav=root.querySelector('[data-navigation-list]');nav.replaceChildren();(dep.external_navigation||[]).forEach(function(url){nav.appendChild(node('li',url));});nav.appendChild(node('li',(dep.external_navigation||[]).length?'Lista limitada a '+(dep.navigation_limit||200)+' endereços; parâmetros sensíveis são omitidos.':'O relatório anterior não contém a lista de URLs. Execute novamente o diagnóstico ou a publicação.'));
       root.querySelectorAll('[data-report-download]').forEach(function(a){a.href=d.downloads[a.dataset.reportDownload];a.removeAttribute('aria-disabled');});root.querySelector('[data-run-publication-audit]').disabled=p.method!=='local';files(p);proposed();return d;
     });}
     var projectButton=root.querySelector('[data-use-project-url]');
+    function outputInventory(report){
+      var box=root.querySelector('[data-output-inventory]');if(!box)return;box.replaceChildren();
+      if(!report||!report.checked_at){box.appendChild(node('p','Execute uma geração para conferir a saída.'));return;}
+      box.appendChild(node('p',(report.success?'Arquivos validados. ':'Geração impedida. ')+(report.files||[]).length+' arquivos · '+(report.references||[]).length+' referências · '+time(report.checked_at)));
+      (report.findings||[]).forEach(function(f){
+        var label=f.severity==='CRITICAL'?'Impedimento':f.category==='editorial'?'Revisão editorial':f.severity==='WARN'?'Aviso':'Informação';
+        var item=node('div',undefined,'gamb-callout'+(f.severity==='CRITICAL'?' gamb-result-error':''));
+        item.appendChild(node('strong',label+' · '+f.code));item.appendChild(node('p','Página: '+f.page+' · Elemento: '+f.element));item.appendChild(node('p','Evidência: '+f.evidence));box.appendChild(item);
+      });
+    }
     var project=new URL(projectButton.dataset.projectUrl);
     var scheme=root.querySelector('[data-opt=destination_scheme]');
     var hostField=root.querySelector('[data-opt=destination_host]');

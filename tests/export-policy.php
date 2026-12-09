@@ -50,15 +50,19 @@ if (!function_exists('current_user_can')) {
             }
             $options->set('destination_url_type','relative')->set('relative_path','site')->set('destination_host','example.test/site');
             $inject=new ReflectionMethod(ExportEngine::class,'inject_local_search_script');$inject->setAccessible(true);
-            foreach (array('<p>Sem busca</p>','<input type="search" hidden>','<input name="s" disabled>','<input name="s" type="hidden">') as $body) {
+            $options->set('search_bind_theme_fields',false);
+            foreach (array('<p>Sem busca</p>','<input type="search">','<input type="search" data-gamb-search hidden>','<input name="s" data-gamb-search disabled>','<input name="s" type="hidden">') as $body) {
                 $html='<html><body>'.$body.'</body></html>';
                 expect($inject->invoke($engine,$html)===$html,'Não inserir busca em página sem campo ativo: '.$body);
             }
-            foreach (array('<input type="search">','<input name="s">','<input class="wide search-field">') as $body) {
+            foreach (array('<input type="search" data-gamb-search>','<input name="s" data-gamb-search>','<div data-gamb-search><input class="wide search-field"></div>') as $body) {
                 $html='<html><body>'.$body.'</body></html>';$withSearch=$inject->invoke($engine,$html);
                 expect(str_contains($withSearch,'id="gamb-static-search"'),'Inserir busca somente para campo compatível: '.$body);
                 expect($inject->invoke($engine,$withSearch)===$withSearch,'Não duplicar o script de busca.');
             }
+            $options->set('search_bind_theme_fields',true);
+            expect(str_contains($inject->invoke($engine,'<html><body><input name="s"></body></html>'),'data-bind-theme="1"'),'Configuração explícita permite montar nos campos do tema.');
+            $options->set('search_bind_theme_fields',false);
         }
         $script = 'const re = /^#([^\/]+)$/i; const src = "/site/v/abc";';
         expect(ExportEngine::rewrite_exported_js($script,'v/script.js') === $script,'Preservar modulo e expressoes regulares na mesma raiz.');

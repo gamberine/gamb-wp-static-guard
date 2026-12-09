@@ -49,7 +49,7 @@ def render(root):
             rendered, count = re.subn(r"(?<=Versão )\d+(?:\.\d+){2,3}", version, rendered)
             if not count:
                 raise ValueError("Cabeçalho de versão do manual não encontrado.")
-            rendered = replace_one(rendered, r"(?:acompanha as funções da versão|usa como referência publicada a versão) \d+(?:\.\d+){2,3}", f"usa como referência publicada a versão {version}", "Referência do manual")
+            rendered = replace_one(rendered, r"(?:acompanha as funções da versão|usa como referência(?: publicada)? a versão) \d+(?:\.\d+){2,3}", f"usa como referência a versão {version}", "Referência do manual")
             rendered = replace_one(rendered, r"Referência: série \d+\.\d+", f"Referência: série {'.'.join(version.split('.')[:2])}", "Série do manual")
             rendered, dates = re.subn(r"Revisado em \d{2}/\d{2}/\d{4}", f"Revisado em {date}", rendered)
             if not dates:

@@ -92,22 +92,37 @@ final class Publication_View {
     public static function serve(): void {
         if(Options::instance()->get('public_site_mode','wordpress')!=='static'||is_admin()||!empty($_GET['rest_route'])||Frontend_Policy::is_export_request()||(defined('DOING_CRON')&&DOING_CRON)||(defined('WP_CLI')&&WP_CLI))return;
         if(class_exists(Original_Access::class)&&Original_Access::current())return;
-        if(class_exists(Origin_Context::class)&&!Origin_Context::request_home()){self::headers(404,'text/plain');echo 'Endereço indisponível.';exit;}
         $uri=$_SERVER['REQUEST_URI']??'';$homePath=(string)wp_parse_url(home_url('/'),PHP_URL_PATH);
+        if(class_exists(Origin_Context::class)&&!Origin_Context::request_home()){self::public_error(404,'Endereço indisponível.',$uri);return;}
         $relative=substr((string)wp_parse_url($uri,PHP_URL_PATH),strlen(trailingslashit($homePath)));
         if(preg_match('~^(?:wp-admin|wp-json|monitor-version|wp-login\.php|wp-cron\.php|xmlrpc\.php|wp-signup\.php|wp-activate\.php)(?:/|$)~i',$relative))return;
         $status=self::status();
-        if(!$status['ready']){self::headers(503,'text/plain');echo 'Publicação estática aguardando entrega válida. O painel administrativo permanece disponível.';exit;}
+        if(!$status['ready']){if(self::waiting_asset($uri,$homePath))return;self::public_error(503,'Publicação estática aguardando entrega válida. O painel administrativo permanece disponível.',$uri);return;}
         $root=Publication_Destination::validate(Options::instance()->get('local_dir',''));
         $manifest = self::file_list($root, Options::instance()->get_all(), $imported, $profile);
-        if ($manifest === null) { self::headers(503,'text/plain'); exit; }
+        if ($manifest === null) { self::public_error(503,'Aguardando uma publicação válida. Tente novamente em instantes.',$uri);return; }
         $candidate=self::candidate($uri,$homePath,$manifest);if($candidate===null)return;
-        if(!in_array($_SERVER['REQUEST_METHOD']??'GET',array('GET','HEAD'),true)){self::headers(405,'text/plain');header('Allow: GET, HEAD');exit;}
+        if(!in_array($_SERVER['REQUEST_METHOD']??'GET',array('GET','HEAD'),true)){header('Allow: GET, HEAD');self::public_error(405,'Esta página aceita somente leitura.',$uri);return;}
         $file=in_array($candidate['path'],$manifest,true)?self::resolve($root,$candidate['path']):null;
+        if(!$file){self::public_error(404,'A página solicitada não foi encontrada.',$uri);return;}
         self::headers($file?$candidate['status']:404,$file?$candidate['mime']:'text/plain');
         if ($imported) { header('Content-Security-Policy: ' . Static_Import::content_policy($profile ?? 'passive')); }
         if(($_SERVER['REQUEST_METHOD']??'GET')==='HEAD')exit;
         if($file){if(class_exists(Origin_Context::class)&&in_array($candidate['mime'],array('text/html','application/json'),true)){echo Origin_Context::map((string)file_get_contents($file));}else{header('Content-Length: '.filesize($file));readfile($file);}}else{echo 'Página não encontrada.';}exit;
+    }
+    private static function public_error(int $status,string $message,string $uri): void {
+        $path=(string)wp_parse_url($uri,PHP_URL_PATH);$extension=strtolower(pathinfo($path,PATHINFO_EXTENSION));
+        $resource=preg_match('~/(?:v|static|assets)/~',$path)||in_array($_SERVER['HTTP_SEC_FETCH_DEST']??'',array('style','script','image','font','audio','video'),true);
+        if(!$resource&&($extension===''||in_array($extension,array('html','htm'),true))){Publication_Error::schedule($status,$message);return;}
+        self::headers($status,'text/plain');if(($_SERVER['REQUEST_METHOD']??'GET')!=='HEAD')echo $message;exit;
+    }
+    public static function waiting_asset(string $uri,string $homePath): bool {
+        $path=(string)wp_parse_url($uri,PHP_URL_PATH);$prefix=rtrim($homePath,'/').'/v/';
+        if(!str_starts_with($path,$prefix))return false;$relative=substr($path,strlen($prefix));
+        if(preg_match('~^d/([A-Za-z0-9_-]+)/(.+)$~D',$relative,$matches))return Gamb_Security_Suite::decrypt_token($matches[1],$matches[2])!==null;
+        if(!preg_match('~^([A-Za-z0-9_-]+)(?:\.([a-z0-9]{2,5}))?$~iD',$relative,$matches))return false;
+        $info=Gamb_Security_Suite::decrypt_token($matches[1]);
+        return $info!==null&&(!isset($matches[2])||strtolower($matches[2])===strtolower(pathinfo($info['disk'],PATHINFO_EXTENSION)));
     }
     private static function headers(int $status,string $mime): void {
         while(ob_get_level()>0){if(!@ob_end_clean())break;}

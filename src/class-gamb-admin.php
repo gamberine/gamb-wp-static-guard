@@ -249,6 +249,14 @@ class Admin_Controller
     {
         $options = Options::instance();
         $defaults = Options::get_default_options();
+        foreach (array('static_url_attributes','static_external_hosts') as $key) {
+            if (!array_key_exists($key,$params)) { continue; }
+            if (!is_string($params[$key]) || strlen($params[$key])>4096) { return new \WP_Error('invalid_static_policy','Informe uma lista de texto dentro do limite.',array('status'=>400)); }
+            $items=preg_split('/[\s,]+/',trim($params[$key]),-1,PREG_SPLIT_NO_EMPTY);
+            if(count($items)>100)return new \WP_Error('invalid_static_policy','A lista excede 100 itens.',array('status'=>400));
+            foreach($items as$item){if(!preg_match($key==='static_url_attributes'?'/^data-[a-z][a-z0-9_-]*$/D':'/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/D',$item))return new \WP_Error('invalid_static_policy','Declare atributos data-* ou nomes de hosts, sem protocolo ou caminho.',array('status'=>400));}
+            $params[$key]=implode(' ',array_unique($items));
+        }
         if(isset($params['original_access_enabled'])||isset($params['original_access_expires_at']))return new \WP_Error('dedicated_control','Use o switch Acesso privado ao WordPress e confirme o aviso.',array('status'=>400));
         if(array_key_exists('public_url',$params)){
             $url=$params['public_url'];$parsed=is_string($url)?wp_parse_url($url):false;
@@ -390,7 +398,10 @@ class Admin_Controller
     }
     public function rest_start_export($request)
     {
-        $result = Static_Engine::get_instance()->run_export(sanitize_key($request->get_param('type') ?: ''));
+        $package_only=$request->get_param('package_only');
+        if($package_only!==null&&!is_bool($package_only))return new \WP_Error('invalid_package_mode','package_only deve ser true ou false.',array('status'=>400));
+        $scope=sanitize_key($request->get_param('type') ?: '');
+        $result = $package_only ? Static_Engine::get_instance()->run_connector_export($scope) : Static_Engine::get_instance()->run_export($scope);
         if (!empty($result['success'])) { $result['plugin_state'] = Plugin_State::status(); }
         return new \WP_REST_Response($result, empty($result['success']) ? 422 : 200);
     }
@@ -760,7 +771,11 @@ class Admin_Controller
                         <?php foreach (array('use_search' => 'Gerar índice de pesquisa local', 'generate_404' => 'Incluir página 404 personalizada na entrega', 'fallback_404' => 'Usar página de erro de apoio em temas clássicos sem modelo 404', 'ensure_home_canonical' => 'Acrescentar canonical à Home exportada quando ausente', 'require_local_dependencies' => 'Interromper publicação com dependências externas identificadas ou inspeção incompleta', 'clear_directory_before_export' => 'Remover arquivos gerados obsoletos após publicação completa') as $key => $label) {
                             $this->checkbox($key, $label, $options);
                         } ?>
-                        <p class="gamb-help">A pesquisa local requer um campo de pesquisa no tema e JavaScript no navegador.</p>
+                        <?php $this->checkbox('search_bind_theme_fields', 'Ativar a busca do plugin nos campos de pesquisa existentes do tema', $options); ?>
+                        <p class="gamb-help">Sem essa ativação, a busca só é montada em campos dentro de um elemento com data-gamb-search. A consulta exige ao menos dois caracteres.</p>
+                        <?php $this->input('static_url_attributes', 'Atributos personalizados de URL, separados por espaços (somente data-*)', $options);
+                        $this->input('static_external_hosts', 'Hosts HTTPS autorizados para recursos externos, separados por espaços', $options); ?>
+                        <p class="gamb-help">Links de navegação externos são preservados. Recursos externos só são aceitos nos hosts declarados. O relatório informa dependências e inline para revisão de CSP; a exportação não modifica a política do servidor.</p>
                     </section>
                     <section class="gamb-panel" id="panel-automation" data-settings-panel hidden>
                         <h2>Automação e notificações</h2>
@@ -882,6 +897,7 @@ class Admin_Controller
                     <section class="gamb-panel" id="panel-publication-audit" hidden>
                         <h2>Auditoria HTML estático</h2><p>Durante a exportação, o gate examina o buffer original e o HTML final antes da entrega. A verificação abaixo lê os documentos HTML presentes na pasta local salva, sem alterá-los. Ela interrompe a inspeção no primeiro impedimento crítico; documentos restantes ficam sem certificação.</p>
                         <div class="gamb-action-row"><button type="button" class="button button-primary" data-run-publication-audit>Auditar arquivos publicados</button><a class="button" data-report-download="publication">Baixar auditoria (JSON)</a></div><div data-audit-report="publication" aria-live="polite"></div>
+                        <h3>Inventário da última geração</h3><div data-output-inventory aria-live="polite"></div>
                     </section>
                     <section class="gamb-panel" id="panel-origin-audit" hidden>
                         <h2>Auditoria HTML WordPress</h2><p>Revalida a captura da Home e, se a entrega incluir uma página 404 personalizada, também testa uma rota inexistente. Não substitui a auditoria dos arquivos entregues nem verifica todas as páginas do site.</p>
