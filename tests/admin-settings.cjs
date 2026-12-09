@@ -1,9 +1,10 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../assets/admin-settings.js'),'utf8');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
-function fixture(review=false,pluginState={paused:false,can_toggle:true,message:"Ativo"}){
+function fixture(review=false,pluginState={paused:false,can_toggle:true,message:"Ativo"},shortcodeData=null){
   const nodes={},calls=[],responses=[],events={},all=[];let busy=false,confirmed=false,reloads=0,ui;
-  function element(props={}){const e=Object.assign({dataset:{},listeners:{},attributes:{},value:'',type:'text',disabled:false,hidden:false,textContent:'',readOnly:false,
+  function element(props={}){const e=Object.assign({dataset:{},listeners:{},attributes:{},children:[],value:'',type:'text',disabled:false,hidden:false,textContent:'',readOnly:false,
+    appendChild(child){this.children.push(child);return child;},
     addEventListener(k,f){(this.listeners[k]??=[]).push(f);},setAttribute(k,v){this.attributes[k]=v;},setCustomValidity(v){this.validityMessage=v;},reportValidity(){return !this.validityMessage;},focus(){this.focused=true;},
     dispatchEvent(event){for(const f of this.listeners[event.type]||[])f(event);if(event.bubbles)root.dispatchEvent(event);}},props);return e;}
   const field=element({dataset:{opt:'use_search'},type:'checkbox',checked:true});
@@ -15,10 +16,13 @@ function fixture(review=false,pluginState={paused:false,can_toggle:true,message:
   const pt=element({type:'checkbox',checked:true,value:'post'});
   const url=element({value:'https://example.test/site/',defaultValue:'https://example.test/site/'});
   all.push(field,path,token,pt,url,required);
+  const shortcodeField=shortcodeData?element({dataset:{opt:'audit_unresolved_shortcodes'},value:shortcodeData.selected}):null;
+  const picker=shortcodeData?element({dataset:{shortcodePicker:JSON.stringify(shortcodeData.registered)},hidden:true}):null;
+  if(shortcodeField)all.push(shortcodeField);
   const save=element(),exportButton=element(),panel=element(),mode=element(),plugin=element({dataset:{canActivate:"true"}});
   Object.assign(nodes,{'[data-public-url]':url,'[data-use-project-url]':mode,'[data-plugin-toggle]':plugin,'#panel-settings':panel,'[data-opt=github_update_token]':token,'[data-tab=settings]':element(),'[data-blocking-label="local_dir"]':pathLabel,'[data-blocking-label="generate_404"]':requiredLabel});
   for(const s of ['[data-settings-status]','[data-settings-footer]','[data-destination-review]','[data-plugin-label]','[data-public-url-mode]','[data-public-url-message]','[data-plugin-message]'])nodes[s]=element();
-  const root={dataset:{},listeners:{},querySelector(s){if(s==='[data-shortcode-picker]')return null;if(s==='.gamb-panel:not([hidden])[data-settings-panel]')return panel.hidden?null:panel;assert(nodes[s],'Seletor ausente: '+s);return nodes[s];},
+  const root={dataset:{},listeners:{},querySelector(s){if(s==='[data-shortcode-picker]')return picker;if(s==='[data-opt="audit_unresolved_shortcodes"]')return shortcodeField;if(s==='.gamb-panel:not([hidden])[data-settings-panel]')return panel.hidden?null:panel;assert(nodes[s],'Seletor ausente: '+s);return nodes[s];},
     querySelectorAll(s){if(s==='[data-opt],.gamb-pt-checkbox,[data-public-url]')return all;if(s==='.gamb-save-settings-btn')return [save];if(s==='.gamb-run-export-btn')return [exportButton];if(s==='[data-blocking-option]')return [path,required];if(s==='.gamb-pt-checkbox:checked')return pt.checked?[pt]:[];throw Error(s);},
     addEventListener(k,f){(this.listeners[k]??=[]).push(f);},dispatchEvent(event){for(const f of this.listeners[event.type]||[])f(event);}};
   const context={document:{createElement:()=>element()},window:{confirm:()=>confirmed,addEventListener:(k,f)=>events[k]=f},Map,Array,Promise,Event:class{constructor(type,options={}){this.type=type;Object.assign(this,options);}}};vm.runInNewContext(source,context);
@@ -26,9 +30,22 @@ function fixture(review=false,pluginState={paused:false,can_toggle:true,message:
     async task(kind,route,payload,done,onError){calls.push({kind,route,payload});busy=true;ui.sync();try{const response=await responses.shift();if(response instanceof Error)throw response;return await done(response);}catch(e){if(onError)onError(e);}finally{busy=false;ui.sync();}}};
   ui=context.window.gambSettingsUI(api);
   const click=async e=>{for(const f of e.listeners.click||[])f({});await flush();};
-  return {ui,nodes,field,path,required,pathLabel,requiredLabel,token,pt,url,save,mode,plugin,exportButton,events,calls,responses,click,confirm:v=>confirmed=v,change:target=>root.dispatchEvent({type:'input',target}),reloads:()=>reloads};
+  return {ui,nodes,field,path,required,pathLabel,requiredLabel,token,pt,url,save,mode,plugin,exportButton,events,calls,responses,click,picker,shortcodeField,confirm:v=>confirmed=v,change:target=>root.dispatchEvent({type:'input',target}),reloads:()=>reloads};
 }
 (async()=>{
+  const sc=fixture(false,undefined,{registered:['gallery','video'],selected:'legacy, gallery'});
+  assert.equal(sc.picker.hidden,false);assert.equal(sc.shortcodeField.hidden,true);
+  assert.equal(sc.ui.isDirty(),false,'A seleção salva não fica pendente ao iniciar.');
+  const tags=sc.picker.children.find(n=>n.className==='gamb-shortcode-tags').children;
+  assert.equal(tags.find(n=>n.textContent.includes('legacy')).attributes['aria-pressed'],'true','Preservar shortcode salvo que não está registrado.');
+  await sc.click(tags.find(n=>n.textContent==='[video]'));
+  assert.equal(sc.shortcodeField.value,'gallery, video, legacy');assert.equal(sc.ui.isDirty(),true);
+  sc.responses.push({destination_review_required:false});await sc.click(sc.save);
+  assert.equal(sc.calls[0].payload.audit_unresolved_shortcodes,'gallery, video, legacy');assert.equal(sc.ui.isDirty(),false);
+  const selectAll=sc.picker.children.find(n=>n.className==='gamb-shortcode-controls').children[0];
+  await sc.click(selectAll);assert.equal(sc.shortcodeField.value,'');assert.equal(sc.ui.isDirty(),true);
+  await sc.click(selectAll);assert.equal(sc.shortcodeField.value,'gallery, video, legacy');assert.equal(sc.ui.isDirty(),false);
+  const empty=fixture(false,undefined,{registered:[],selected:''});assert.equal(empty.picker.hidden,false);assert.equal(empty.shortcodeField.value,'');
   const f=fixture();assert.equal(f.save.disabled,true);assert.equal(f.ui.canExport(),true);
   f.ui.setPublicationBlockers({generate_404:'A rota retornou HTTP 200.'});
   assert.equal(f.required.attributes['aria-invalid'],'false','Não sinalizar um requisito opcional desligado.');

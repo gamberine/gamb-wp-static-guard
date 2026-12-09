@@ -36,6 +36,30 @@ if (!function_exists('current_user_can')) {
         expect(str_contains($guard->sanitize_js_content($legal."\nconst sample=1;"),$legal),'Preservar avisos legais das bibliotecas.');
 
         $options->set('destination_url_type','relative')->set('relative_path','site')->set('destination_host','example.test/site')->set('destination_scheme','https://');
+        if (class_exists('WP_HTML_Tag_Processor')) {
+            $engine=(new ReflectionClass(ExportEngine::class))->newInstanceWithoutConstructor();
+            $metadata='<link rel="canonical" href="https://example.test/site/news/">'
+                .'<meta property="og:url" content="https://example.test/site/news/">'
+                .'<meta name="twitter:image" content="https://example.test/site/v/social.png">'
+                .'<script type="application/ld+json">{"url":"https://example.test/site/news/"}</script>';
+            foreach (array('relative','absolute','offline') as $mode) {
+                $options->set('destination_url_type',$mode)->set('relative_path','preview')->set('destination_host','preview.test');
+                $rewritten=$engine->apply_url_replacement_mode($metadata.'<a href="https://example.test/site/news/">News</a>','news/index.html');
+                expect(strpos($rewritten,$metadata)===0,'Preservar URLs absolutas dos metadados no modo '.$mode.'.');
+                expect(!str_contains(substr($rewritten,strlen($metadata)),'https://example.test/site/'),'Converter navegação sem alterar os metadados no modo '.$mode.'.');
+            }
+            $options->set('destination_url_type','relative')->set('relative_path','site')->set('destination_host','example.test/site');
+            $inject=new ReflectionMethod(ExportEngine::class,'inject_local_search_script');$inject->setAccessible(true);
+            foreach (array('<p>Sem busca</p>','<input type="search" hidden>','<input name="s" disabled>','<input name="s" type="hidden">') as $body) {
+                $html='<html><body>'.$body.'</body></html>';
+                expect($inject->invoke($engine,$html)===$html,'Não inserir busca em página sem campo ativo: '.$body);
+            }
+            foreach (array('<input type="search">','<input name="s">','<input class="wide search-field">') as $body) {
+                $html='<html><body>'.$body.'</body></html>';$withSearch=$inject->invoke($engine,$html);
+                expect(str_contains($withSearch,'id="gamb-static-search"'),'Inserir busca somente para campo compatível: '.$body);
+                expect($inject->invoke($engine,$withSearch)===$withSearch,'Não duplicar o script de busca.');
+            }
+        }
         $script = 'const re = /^#([^\/]+)$/i; const src = "/site/v/abc";';
         expect(ExportEngine::rewrite_exported_js($script,'v/script.js') === $script,'Preservar modulo e expressoes regulares na mesma raiz.');
         if ($fixture = getenv('GAMB_BROWSER_SCRIPT_FIXTURE')) {
