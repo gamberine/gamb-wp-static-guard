@@ -49,6 +49,7 @@ jobs:
       - name: Validar e montar pacote
         run: |
           set -eu
+          python3 scripts/sync-release-docs.py --check
           php -d error_reporting=E_ALL tests/run.php
           node tests/admin-ui.cjs
           node tests/admin-settings.cjs
