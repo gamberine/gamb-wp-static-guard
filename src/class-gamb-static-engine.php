@@ -897,8 +897,8 @@ class Static_Engine {
 		if ( stripos( $html, '<input' ) === false ) { return $html; }
 		$has_search = false;
 		foreach ( Gamb_DOM_Parser::parse( $html )->getElementsByTagName( 'input' ) as $input ) {
-			$type = strtolower( $input->getAttribute( 'type' ) );
-			$classes = preg_split( '/\s+/', $input->getAttribute( 'class' ), -1, PREG_SPLIT_NO_EMPTY );
+			$type = strtolower( (string) $input->getAttribute( 'type' ) );
+			$classes = preg_split( '/\s+/', (string) $input->getAttribute( 'class' ), -1, PREG_SPLIT_NO_EMPTY );
 			if ( $type === 'hidden' || $input->hasAttribute( 'hidden' ) || $input->hasAttribute( 'disabled' ) ) { continue; }
 			if ( $type === 'search' || $input->getAttribute( 'name' ) === 's' || in_array( 'search-field', $classes, true ) ) {
 				$has_search = true;

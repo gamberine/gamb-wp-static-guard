@@ -37,7 +37,7 @@ Validações da consolidação:
 
 - 519 verificações independentes em PHP 8.3 e 566 com a HTML API oficial atual.
 - Regressões de configuração: seleção inicial, shortcode salvo sem registro atual, seleção individual, seleção completa, limpeza e envio dos valores ao salvar.
-- Metadados preservados nos três modos de URL e script de pesquisa inserido somente em páginas com campo compatível ativo.
+- Metadados preservados nos três modos de URL e script de pesquisa inserido somente em páginas com campo compatível ativo. Atributos ausentes são normalizados para texto, atendendo também ao parser HTML do PHP recente.
 - Manual: sincronização, escape, idempotência, navegação e foco dos tópicos, leitura contínua e reflow nos três tamanhos.
 - Busca no Chromium: índice consultado a partir de dois caracteres, reutilização do índice, recusa de resultados de outra origem, setas, Escape e Enter.
 - Shortcodes no Chromium: interação por teclado, envio para uma API simulada, motivo de impedimento abaixo do rótulo e ausência de transbordamento.
