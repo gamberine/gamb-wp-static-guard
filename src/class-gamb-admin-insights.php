@@ -101,7 +101,9 @@ final class Admin_Insights {
         $installation=Installation_Checks::latest();$resources=get_option(Installation_Checks::EXPORT_OPTION,array());
         $resources=$resources?:($installation['resources']??array());$alerts=array();
         foreach ($installation['checks']??array() as $check) { if (($check['status']??'')!=='ok') { $check['how_to_fix']=self::recommendations((string)($check['id']??''));$alerts[]=$check; } }
-        if (empty($installation['checked_at'])) { $alerts[]=array('id'=>'missing_diagnostics','status'=>'warning','message'=>'O diagnóstico da instalação ainda não foi executado.','how_to_fix'=>'Execute Verificar instalação nesta área.'); }
+        if (empty($installation['checked_at'])) {
+            $alerts[]=array('id'=>'diagnostics','status'=>'warning','message'=>empty($installation['stale'])?'O diagnóstico da instalação ainda não foi executado.':'A configuração mudou desde o último diagnóstico.','how_to_fix'=>'Abra Diagnóstico da instalação e clique em Verificar novamente.');
+        }
         $publication=get_option(Gamb_Static_Auditor::PUBLICATION_OPTION,array());$origin=get_option(Gamb_Static_Auditor::ORIGIN_OPTION,array());$legacy=get_option(Gamb_Static_Auditor::REPORT_OPTION,array());
         return array('presentation'=>Publication_View::status(),'installation'=>$installation,'alerts'=>$alerts,'dependencies'=>$resources,'publication_audit'=>$publication,'origin_audit'=>$origin,'previous_audit'=>(!$publication&&!$origin)?$legacy:array(),'publication'=>self::publication($page),'downloads'=>array_map(static fn($type)=>html_entity_decode(wp_nonce_url(admin_url('admin-post.php?action=gamb_guard_report&type='.$type),'gamb_guard_report_'.$type),ENT_QUOTES,'UTF-8'),array_combine(array('summary','publication','origin','files','defensive'),array('summary','publication','origin','files','defensive'))));
     }

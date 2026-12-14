@@ -5,7 +5,24 @@
     var time=window.gambAdminTime,root=api.root, saved, page=1, create=root.querySelector('[data-destination-create]'), path=root.querySelector('[data-opt=local_dir]');
     function node(tag,text,className){var n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
     function put(selector,text){root.querySelectorAll(selector).forEach(function(n){n.textContent=text;});}
-    function list(selector,rows,empty){var box=root.querySelector(selector);box.replaceChildren();if(!rows.length)box.appendChild(node('li',empty));rows.forEach(function(row){var li=node('li');li.appendChild(node('strong',row.label||row.id||'Informação'));li.appendChild(node('p',row.message||row.description||''));if(row.how_to_fix)li.appendChild(node('p','Como proceder: '+row.how_to_fix));box.appendChild(li);});}
+    function list(selector,rows,empty){
+      var box=root.querySelector(selector);
+      box.replaceChildren();
+      if(!rows.length)box.appendChild(node('li',empty));
+      rows.forEach(function(row){
+        var li=node('li'), heading=row.label||row.id||'Informação';
+        li.appendChild(node('strong',(row.category?row.category+' · ':'')+heading));
+        li.appendChild(node('p',row.message||row.description||''));
+        if(row.how_to_fix)li.appendChild(node('p',row.how_to_fix));
+        if(row.field&&row.status!=='ok'){
+          var button=node('button',row.field==='origin'?'Conferir origem':'Abrir configuração','button');
+          button.type='button';
+          button.dataset.fixSetting=row.field;
+          li.appendChild(button);
+        }
+        box.appendChild(li);
+      });
+    }
     function report(which,r){var box=root.querySelector('[data-audit-report="'+which+'"]');box.replaceChildren();if(!r||!r.checked_at){box.appendChild(node('p','Nenhum relatório detalhado neste escopo. Execute a verificação correspondente.'));return;}
       var scope=r.scope==='origin'?'Origem: Home e página inexistente':r.context==='delivered'?'HTML da pasta local publicada':'HTML preparado no fluxo de exportação';
       box.appendChild(node('h3',r.success?'Aprovada nos controles executados':'Impedimentos encontrados',r.success?'gamb-result-ok':'gamb-result-error'));
@@ -27,7 +44,7 @@
       put('[data-inventory-location]','Pasta: '+(p.directory||'não configurada')+' · URL pública: '+(p.public_url||'não configurada'));
       put('[data-inventory-summary]',p.processed_units+' unidades na última execução; '+p.count+' arquivos no manifesto. '+p.message);
       list('[data-analysis-alerts]',d.alerts||[],'Nenhum alerta no diagnóstico registrado. Confira a data e a cobertura antes de publicar.');
-      list('[data-installation-checks]',(d.installation.checks||[]).map(function(c){return Object.assign({},c,{label:({ok:'Verificado',warning:'Atenção',error:'Impedimento'}[c.status]||'Informação')+' · '+(c.id||''),how_to_fix:(d.alerts.find(function(a){return a.id===c.id;})||{}).how_to_fix});}),'Diagnóstico ainda não realizado.');put('[data-diagnostics-time]',time(d.installation.checked_at)||'Não realizada');
+      list('[data-installation-checks]',(d.installation.checks||[]).map(function(c){return Object.assign({},c,{label:({ok:'Verificado',warning:'Atenção',error:'Impedimento'}[c.status]||'Informação'),how_to_fix:(d.alerts.find(function(a){return a.id===c.id;})||{}).how_to_fix});}),d.installation.stale?'A configuração mudou. Execute novamente o diagnóstico.':'Diagnóstico ainda não realizado.');put('[data-diagnostics-time]',d.installation.checked_at?time(d.installation.checked_at):'Não realizada');
       report('publication',d.publication_audit);report('origin',d.origin_audit);var audit=d.publication_audit||{};put('[data-analysis-audit]',audit.checked_at?(audit.success?'Aprovada nos controles executados. ':'Há impedimentos. Consulte abaixo o documento, a etapa, a causa provável e como resolver. ')+(audit.documents||0)+' documento(s) final(is) aprovado(s). Verificação: '+time(audit.checked_at)+'.':d.previous_audit.checked_at?'Existe um relatório anterior sem distinção de escopo. Revalide a publicação para obter evidências detalhadas.':'A publicação ainda não possui relatório neste escopo.');
       put('[data-dependency-count]',String((dep.dependencies||[]).length));put('[data-navigation-count]',String(dep.external_navigation_count||0));put('[data-dependency-state]',dep.limited?'Inspeção incompleta':dep.checked_at||dep.scope?'Escopo limitado a HTML e CSS':'Ainda não verificado');put('[data-dependency-summary]',(dep.checked_at?'Verificação: '+time(dep.checked_at)+'. ':'')+(dep.scope||'Execute o diagnóstico ou uma publicação completa para atualizar a inspeção.')+(dep.limited?' O limite da inspeção foi atingido; o resultado não é completo.':''));
       var links=root.querySelector('[data-dependency-list]');links.replaceChildren();(dep.dependencies||[]).forEach(function(r){links.appendChild(node('li',r.kind+': '+r.url+(r.source?' · Encontrado em '+r.source:'')));});if(!(dep.dependencies||[]).length)links.appendChild(node('li','Nenhum recurso externo encontrado no escopo inspecionado.'));

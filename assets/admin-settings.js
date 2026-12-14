@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   window.gambSettingsUI = function (api) {
-    var root=api.root, baseline=new Map(), dirty=false, urlSaving=false;
+    var root=api.root, baseline=new Map(), dirty=false, fieldsDirty=false, urlSaving=false;
     var urlState=api.config.publicUrl, pluginState=api.config.pluginState, paused=pluginState.paused;
     var reviewRequired=api.config.destinationReviewRequired;
     var publicInput=root.querySelector('[data-public-url]'), mode=root.querySelector('[data-use-project-url]');
@@ -33,13 +33,13 @@
         }
       });
     }
-    function changed(event){var field=event&&event.target;if(field&&field.dataset&&field.dataset.blockingOption)delete formBlockers[field.dataset.blockingOption];if(field&&field.classList&&field.classList.contains('gamb-pt-checkbox'))delete formBlockers.post_types;dirty=fields().some(function(f){return baseline.get(f)!==value(f);});sync();}
+    function changed(event){var field=event&&event.target;if(field&&field.dataset&&field.dataset.blockingOption)delete formBlockers[field.dataset.blockingOption];if(field&&field.classList&&field.classList.contains('gamb-pt-checkbox'))delete formBlockers.post_types;fieldsDirty=fields().some(function(f){return f!==publicInput&&baseline.get(f)!==value(f);});dirty=fieldsDirty||publicInput.value!==urlState.url;sync();}
     function sync(){
       var busy=api.isBusy()||urlSaving, settingsOpen=!root.querySelector('#panel-settings').hidden;
       root.dataset.unsaved=String(dirty);
-      root.querySelectorAll('.gamb-save-settings-btn').forEach(function(b){b.disabled=busy||(!dirty&&!(reviewRequired&&settingsOpen));b.textContent=dirty?'Salvar configuração · alterações pendentes':reviewRequired&&settingsOpen?'Confirmar destino e salvar':'Salvar configuração';});
+      root.querySelectorAll('.gamb-save-settings-btn').forEach(function(b){b.disabled=busy||(!fieldsDirty&&!(reviewRequired&&settingsOpen));b.textContent=fieldsDirty?'Salvar configuração · alterações pendentes':reviewRequired&&settingsOpen?'Confirmar destino e salvar':'Salvar configuração';});
       var status=root.querySelector('[data-settings-status]');
-      status.textContent=urlSaving?'Confirmando e salvando a URL…':dirty?'Há alterações não salvas. Clique em Salvar configuração.':reviewRequired?'Confira e confirme Destino e endereços antes de converter.':'Configuração salva. Nenhuma alteração pendente.';
+      status.textContent=urlSaving?'Confirmando e salvando a URL…':fieldsDirty?'Há alterações não salvas. Clique em Salvar configuração.':dirty?'Corrija e confirme a alteração da URL pública.':reviewRequired?'Confira e confirme Destino e endereços antes de converter.':'Configuração salva. Nenhuma alteração pendente.';
       root.querySelector('[data-settings-footer]').hidden=!dirty&&!root.querySelector('.gamb-panel:not([hidden])[data-settings-panel]');
       root.querySelector('[data-destination-review]').hidden=!reviewRequired;
       root.querySelectorAll('.gamb-run-export-btn').forEach(function(b){b.disabled=busy||dirty||reviewRequired||paused;});
@@ -77,16 +77,37 @@
     publicInput.addEventListener('change',function(){if(urlState.custom&&publicInput.value!==urlState.url)saveUrl(true);});
     function save(){
       if(api.isBusy()||urlSaving)return;
-      if(publicInput.value!==urlState.url){root.querySelector('[data-public-url-message]').textContent='Confirme a alteração da URL antes de salvar os outros campos.';publicInput.focus();return;}
-      var payload={},submitted=new Map();fields().forEach(function(f){submitted.set(f,value(f));if(f.dataset.opt&&(f.dataset.opt!=='github_update_token'||!f.disabled))payload[f.dataset.opt]=value(f);});
-      payload.post_types=Array.from(root.querySelectorAll('.gamb-pt-checkbox:checked')).map(function(f){return f.value;});
-      payload._destination_reviewed=!root.querySelector('#panel-settings').hidden;
+      var payload={},submitted=new Map(),typesChanged=false;
+      fields().forEach(function(f){
+        var current=value(f);
+        if(f===publicInput||baseline.get(f)===current)return;
+        submitted.set(f,current);
+        if(f.dataset.opt&&(f.dataset.opt!=='github_update_token'||!f.disabled)){payload[f.dataset.opt]=current;}
+        if(f.classList.contains('gamb-pt-checkbox')){typesChanged=true;}
+      });
+      if(typesChanged){payload.post_types=Array.from(root.querySelectorAll('.gamb-pt-checkbox:checked')).map(function(f){return f.value;});}
+      payload._destination_reviewed=publicInput.value===urlState.url&&!root.querySelector('#panel-settings').hidden;
       return api.task('settings','settings',payload,function(status){
-        submitted.forEach(function(v,f){baseline.set(f,v);});formBlockers={};reviewRequired=status.destination_review_required;setPluginState(status.plugin_state);
+        submitted.forEach(function(v,f){baseline.set(f,v);});formBlockers={};reviewRequired=status.destination_review_required;setPluginState(status.plugin_state);setPublicationBlockers(status.configuration_blockers);
         return Promise.resolve(api.onSaved(status)).finally(function(){var token=root.querySelector('[data-opt=github_update_token]');if(token&&token.disabled)baseline.set(token,'');changed();});
       });
     }
     root.querySelectorAll('.gamb-save-settings-btn').forEach(function(b){b.addEventListener('click',save);});
+    var activate=root.querySelector('[data-activate-static]');
+    if(activate)activate.addEventListener('click',function(){
+      if(api.isBusy()||urlSaving)return;
+      if(dirty||reviewRequired){root.querySelector('[data-settings-status]').textContent='Salve e confirme o destino antes de ativar a entrega na URL principal.';return;}
+      if(!window.confirm('Ativar a entrega estática validada na URL principal desta instalação?'))return;
+      api.task('settings','settings',{public_site_mode:'static'},function(status){
+        root.querySelector('[data-public-site-status]').textContent=status.presentation.message;
+        activate.hidden=true;
+      },function(error){root.querySelector('[data-public-site-status]').textContent=error.message;});
+    });
+    var restore=root.querySelector('[data-restore-settings]');
+    if(restore)restore.addEventListener('click',function(){
+      if(api.isBusy()||urlSaving||!window.confirm('Restaurar os ajustes da última entrega completa? Alterações de configuração pendentes nesta tela serão descartadas.'))return;
+      api.task('settings','settings/restore',{confirmed:true},function(){dirty=false;api.reload();});
+    });
     root.addEventListener('input',changed);root.addEventListener('change',changed);
     window.addEventListener('beforeunload',function(e){if(dirty){e.preventDefault();e.returnValue='';}});
     pluginButton.addEventListener('click',function(){

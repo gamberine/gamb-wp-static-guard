@@ -11,7 +11,7 @@ if (!function_exists('sanitize_textarea_field')) { function sanitize_textarea_fi
 if (!function_exists('sanitize_text_field')) { function sanitize_text_field($v) { return strip_tags($v); } }
 if (!function_exists('do_action')) { function do_action($hook) { $GLOBALS['fixture_actions'][]=$hook; } }
 $stored=$GLOBALS['fixture_options'];$values=FlowOptions::instance()->get_all();
-$folder=wp_normalize_path(__DIR__.'/runtime/flow-publication');wp_mkdir_p($folder);
+$folder=wp_normalize_path(__DIR__.'/runtime/flow-publication-'.bin2hex(random_bytes(6)));wp_mkdir_p($folder);
 $request=new class {
     public $params=array();public $nonce='test-rest-nonce';
     public function get_param($key){return $this->params[$key]??null;}
@@ -52,6 +52,22 @@ try {
     file_put_contents($folder.'/'.GambWPStaticGuard\Publication_View::RECEIPT,json_encode(array('public_url'=>FlowOrigin::canonical(),'environment'=>$o->get('destination_environment'))));
     $result=$controller->rest_save_settings($request);
     expect(!is_wp_error($result)&&$o->get('public_site_mode')==='static','Permitir troca explícita após uma entrega local válida.');
+    \GambWPStaticGuard\Publication_Destination::remember_configuration();
+    $diagnostics = array('version'=>GAMB_STATIC_WP_VERSION, 'configuration'=>\GambWPStaticGuard\Installation_Checks::configuration_signature(), 'checks'=>array(array('id'=>'home','status'=>'error')));
+    update_option(\GambWPStaticGuard\Installation_Checks::REPORT_OPTION, $diagnostics);
+    $request->params = array('custom'=>true, 'public_url'=>'https://publication.example.org/homologacao/', 'confirmed'=>true);
+    $result = $controller->rest_public_url($request);
+    expect(!is_wp_error($result) && $result['custom'] && $result['url']==='https://publication.example.org/homologacao/', 'Salvar outro destino enquanto a origem estática está ativa e o diagnóstico reprovou.');
+    expect(\GambWPStaticGuard\Publication_View::status()['ready'], 'Conservar a apresentação da última entrega válida após editar a URL.');
+    expect(\GambWPStaticGuard\Installation_Checks::latest() === array('stale'=>true), 'Invalidar o resultado antigo imediatamente após salvar a URL.');
+    expect(\GambWPStaticGuard\Publication_View::delivery_conflict($o->get_all(), $folder), 'Impedir outro destino de sobrescrever a pasta da origem estática.');
+    $request->params = array('local_dir'=>$folder.'-missing', '_destination_reviewed'=>true);
+    $result = $controller->rest_save_settings($request);
+    expect(!is_wp_error($result)&&$result['destination_review_required'], 'Salvar uma pasta futura e manter a exigência de confirmação da entrega.');
+    expect(\GambWPStaticGuard\Publication_View::status()['ready'], 'Preservar a apresentação ativa com a nova pasta indisponível.');
+    $request->params = array('confirmed'=>true);
+    expect(!is_wp_error($controller->rest_restore_settings($request)) && $o->get('local_dir')===$folder && $o->get('destination_host')==='example.test', 'Restaurar os ajustes da publicação completa sem tocar nos arquivos.');
+    expect(\GambWPStaticGuard\Publication_View::status()['ready'], 'Manter a entrega estática depois da restauração.');
     $o->set('public_site_mode','wordpress')->save();
     $request->params=array('paused'=>true,'confirmed'=>true);$request->nonce='invalid';expect(is_wp_error(FlowState::toggle($request))&&!FlowState::paused(),'Pausa exige nonce válido.');$request->nonce='test-rest-nonce';
     $GLOBALS['fixture_capabilities']=array('activate_plugins'=>false);expect(is_wp_error(FlowState::toggle($request))&&!FlowState::paused(),'Pausa exige permissão de ativação de plugins.');unset($GLOBALS['fixture_capabilities']);

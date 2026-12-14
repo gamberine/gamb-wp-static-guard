@@ -2,6 +2,13 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.7 - 14/12/2026
+
+- Permite salvar os ajustes da publicação durante a correção de impedimentos. A ativação na URL principal usa a entrega validada para aquele endereço.
+- Encerra operações interrompidas, limita a espera HTTP do painel e oferece cancelamento, limpeza do processamento e restauração dos ajustes da última entrega completa.
+- Indica a origem do erro, abre o campo correspondente e solicita novo diagnóstico após alterações relevantes.
+- Recupera os arquivos gerenciados anteriores se a gravação da entrega local falhar.
+
 ## 5.6.6 - 09/12/2026
 
 - Unifica o HSTS da origem HTTPS, do Apache e do arquivo `_headers` com `max-age=31536000; includeSubDomains`, corrigindo a pol?tica permissiva identificada pelo scanner. Preserva a emiss?o HTTPS da origem e do Apache, sem adicionar `preload`.
