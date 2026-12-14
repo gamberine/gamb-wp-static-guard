@@ -3,20 +3,99 @@
   document.addEventListener('DOMContentLoaded', function () {
     var config=window.gambGuardData, root=document.getElementById('gamb-guard-admin-app'), single=document.querySelector('[data-gamb-single]');
     if (!config || (!root && !single)) return;
-    var title=document.title, busy=false, timer, activeId='', responsePendingId='', locked=new Map(), last, controlPending=false, notice=root && root.querySelector('#gamb-toast');
+    var title=document.title, busy=false, timer, activeId='', detachedId='', locked=new Map(), last, controlPending=false, notice=root && root.querySelector('#gamb-toast');
     if (!notice) { notice=document.createElement('div'); notice.className='gamb-process'; notice.setAttribute('role','status'); notice.setAttribute('aria-live','polite'); notice.innerHTML='<div class="gamb-process-heading"><strong data-process-label></strong><span data-process-percent></span></div><div class="gamb-progress-track" role="progressbar" aria-label="Progresso das etapas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span data-process-bar></span></div><p data-process-message></p><small data-process-units></small>'; single.parentNode.appendChild(notice); }
     if(!notice.querySelector('.gamb-process-detail')){var detail=document.createElement('div'),summary=document.createElement('div');detail.className='gamb-process-detail';summary.className='gamb-process-summary';summary.appendChild(notice.querySelector('[data-process-message]'));summary.appendChild(notice.querySelector('[data-process-units]'));detail.appendChild(summary);notice.appendChild(detail);}
-    if(!notice.querySelector('.gamb-process-actions')){var actions=document.createElement('div');actions.className='gamb-process-actions';actions.hidden=true;actions.innerHTML='<button type="button" class="button gamb-process-stop" data-process-stop disabled>Parar</button><button type="button" class="button button-primary" data-process-resume hidden>Continuar</button>';notice.querySelector('.gamb-process-detail').appendChild(actions);}
+    if(!notice.querySelector('.gamb-process-actions')){var actions=document.createElement('div');actions.className='gamb-process-actions';actions.hidden=true;actions.innerHTML='<button type="button" class="button gamb-process-stop" data-process-stop hidden>Pausar</button><button type="button" class="button button-primary" data-process-resume hidden>Continuar</button><button type="button" class="button" data-process-cancel hidden>Cancelar</button><button type="button" class="button" data-process-clear hidden>Limpar processamento</button>';notice.querySelector('.gamb-process-detail').appendChild(actions);}
     function routeUrl(route){var split=route.indexOf('?'),path=split<0?route:route.slice(0,split),url=new URL(config.restUrl+path,location.href);if(split>=0)new URLSearchParams(route.slice(split+1)).forEach(function(value,key){url.searchParams.set(key,value);});return url.href;}
-    function request(route,payload) { return fetch(routeUrl(route),{method:payload===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-WP-Nonce':config.nonce},body:payload===undefined?undefined:JSON.stringify(payload)}).then(function(r){return r.json().then(function(d){if(!r.ok || !d || d.success===false || d.code){var error=Error(d && d.message || 'Não foi possível concluir a operação.');error.status=r.status;error.code=d&&d.code;throw error;}return d;});}); }
-    function lock(value) { busy=value; if(value)document.querySelectorAll('#gamb-guard-admin-app button:not([data-tab]):not([data-process-stop]):not([data-process-resume]),[data-gamb-single]').forEach(function(b){if(!locked.has(b))locked.set(b,b.disabled);b.disabled=true;});else{locked.forEach(function(v,b){b.disabled=v;});locked.clear();} if(settingsUI)settingsUI.sync(); }
-    function terminal(s){return ['success','warning','error'].indexOf(s.status)!==-1;}
-    function render(s){last=s;controls(s);var p=Math.max(0,Math.min(100,Number(s.percent)||0)),ongoing=!terminal(s);notice.hidden=false;notice.dataset.state=s.status;notice.setAttribute('aria-busy',String(ongoing&&s.status!=='paused'));notice.querySelector('[data-process-label]').textContent=s.label||'Operação';notice.querySelector('[data-process-percent]').textContent=p+'%';notice.querySelector('[data-process-bar]').style.width=p+'%';notice.querySelector('[role=progressbar]').setAttribute('aria-valuenow',String(p));notice.querySelector('[data-process-message]').textContent=s.message||'';notice.querySelector('[data-process-units]').textContent=s.phases?'Etapa '+s.phase+'/'+s.phases+' · '+s.done+'/'+s.total+' unidades. Percentual das etapas executadas.':'Percentual de unidades concluídas.';document.title='['+p+'%] '+(ongoing?(s.status==='paused'?'Parado: ':s.status==='pausing'?'Parando: ':'Em andamento: '):s.status==='error'?'Falha: ':'Concluído: ')+(s.label||'Operação')+' — '+title;if(single){var m=document.querySelector('[data-gamb-single-message]');if(m)m.textContent=s.message||'';}}
+    async function request(route, payload, timeout, controller) {
+      controller = controller || new AbortController();
+      var deadline = setTimeout(function(){controller.abort();}, timeout || 8000);
+      try {
+        var response = await fetch(routeUrl(route), {
+          method: payload === undefined ? 'GET' : 'POST',
+          credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+          headers: {'Content-Type':'application/json', 'X-WP-Nonce':config.nonce},
+          body: payload === undefined ? undefined : JSON.stringify(payload)
+        });
+        var data = await response.json();
+        if (!response.ok || !data || data.success === false || data.code) {
+          var error = Error(data && data.message || 'Não foi possível concluir a operação.');
+          error.status=response.status;
+          error.code=data&&data.code;
+          throw error;
+        }
+        return data;
+      } catch (error) {
+        if (controller.signal.aborted) { throw Error('Tempo de resposta excedido. Confira a configuração registrada antes de tentar novamente.'); }
+        if (error instanceof SyntaxError) { throw Error('O servidor retornou uma resposta inválida. Confira a sessão e o diagnóstico.'); }
+        throw error;
+      } finally { clearTimeout(deadline); }
+    }
+    function lock(value) {
+      busy=value;
+      if (value) {
+        document.querySelectorAll('#gamb-guard-admin-app button:not([data-tab]):not([data-open-panel]):not([data-fix-setting]):not(.gamb-process-actions button),[data-gamb-single]').forEach(function(b){
+          if(!locked.has(b))locked.set(b,b.disabled);
+          b.disabled=true;
+        });
+      } else { locked.forEach(function(v,b){b.disabled=v;});locked.clear(); }
+      if(settingsUI)settingsUI.sync();
+    }
+    function terminal(s) { return !['queued','running','paused','pausing','resuming','cancelling'].includes(s.status); }
+    function render(s){
+      last=s;
+      controls(s);
+      notice.hidden=s.status==='idle';
+      if(notice.hidden){notice.setAttribute('aria-busy','false');document.title=title;return;}
+      var p=Math.max(0,Math.min(100,Number(s.percent)||0)),ongoing=!terminal(s);
+      notice.dataset.state=s.status;
+      notice.setAttribute('aria-busy',String(ongoing&&s.status!=='paused'));
+      notice.querySelector('[data-process-label]').textContent=s.label||'Operação';
+      notice.querySelector('[data-process-percent]').textContent=p+'%';
+      notice.querySelector('[data-process-bar]').style.width=p+'%';
+      notice.querySelector('[role=progressbar]').setAttribute('aria-valuenow',String(p));
+      notice.querySelector('[data-process-message]').textContent=s.message||'';
+      notice.querySelector('[data-process-units]').textContent=s.phases?'Etapa '+s.phase+'/'+s.phases+' · '+s.done+'/'+s.total+' unidades.':'';
+      document.title=ongoing?'['+p+'%] '+(s.label||'Operação')+' — '+title:title;
+      if(single){var message=document.querySelector('[data-gamb-single-message]');if(message)message.textContent=s.message||'';}
+    }
     function local(label,status,message,percent){return{label:label,status:status,message:message,percent:percent};}
-    function controls(s){var stop=notice.querySelector('[data-process-stop]'),resume=notice.querySelector('[data-process-resume]'),sync=['export','single'].indexOf(s.kind)!==-1,paused=s.status==='paused',transition=s.status==='pausing'||s.status==='resuming';notice.querySelector('.gamb-process-actions').hidden=!sync;stop.disabled=controlPending||!s.controllable||paused||transition||terminal(s);stop.textContent=s.status==='pausing'?'Parando…':'Parar';resume.hidden=!paused&&s.status!=='resuming';resume.disabled=controlPending||!s.controllable||s.status==='resuming';}
-    function control(action){if(controlPending||!last||!last.id)return;var id=last.id;controlPending=true;controls(last);request('operation-control',{id:id,action:action}).then(function(s){render(s);if(!activeId)watch(id);}).catch(function(e){notice.querySelector('[data-process-message]').textContent+=' Não foi possível '+(action==='pause'?'parar':'continuar')+': '+e.message;}).finally(function(){controlPending=false;if(last)controls(last);});}
+    function controls(s) {
+      var stop=notice.querySelector('[data-process-stop]'), resume=notice.querySelector('[data-process-resume]');
+      var cancel=notice.querySelector('[data-process-cancel]'), clear=notice.querySelector('[data-process-clear]');
+      var paused=['paused','resuming'].includes(s.status);
+      stop.hidden=!s.controllable||paused;
+      stop.disabled=controlPending||s.status==='pausing'||s.status==='cancelling';
+      stop.textContent=s.status==='pausing'?'Pausando…':'Pausar';
+      resume.hidden=!s.controllable||!paused;
+      resume.disabled=controlPending||s.status==='resuming';
+      cancel.hidden=!s.cancellable;
+      cancel.disabled=controlPending||s.status==='cancelling';
+      clear.hidden=!s.clearable||!['error','cancelled'].includes(s.status);
+      clear.disabled=controlPending;
+      notice.querySelector('.gamb-process-actions').hidden=stop.hidden&&resume.hidden&&cancel.hidden&&clear.hidden;
+    }
+    async function control(action) {
+      if(controlPending||!last||!last.id)return;
+      var id=last.id;
+      controlPending=true;
+      controls(last);
+      try {
+        var state=await request('operation-control',{id:id,action:action});
+        render(state);
+        if (!terminal(state) && !activeId) { lock(true); watch(id); }
+      } catch(error) {
+        notice.querySelector('[data-process-message]').textContent+=' '+error.message;
+      } finally {
+        controlPending=false;
+        if(last)controls(last);
+      }
+    }
     notice.querySelector('[data-process-stop]').addEventListener('click',function(){control('pause');});
     notice.querySelector('[data-process-resume]').addEventListener('click',function(){control('resume');});
+    notice.querySelector('[data-process-cancel]').addEventListener('click',function(){control('cancel');});
+    notice.querySelector('[data-process-clear]').addEventListener('click',function(){control('clear');});
     function fail(e,label){render(local(label||'Operação','error',e.message,last?last.percent:0));}
     function sectionBadges(sections){['static','guard'].forEach(function(key){var b=root.querySelector('[data-section-badge="'+key+'"]'),s=sections&&sections[key];if(!b||!s)return;b.textContent=s.label;b.dataset.tone=s.tone;b.title=s.message;b.dataset.target=['warning','error'].includes(s.tone)?s.target||'diagnostics':'';b.setAttribute('aria-disabled',String(!b.dataset.target));});root.querySelectorAll('[data-tab]').forEach(function(tab){
       var alerts=['static','guard'].map(function(key){return sections&&sections[key];}).filter(function(item){return item&&item.target===tab.dataset.tab&&['warning','error'].includes(item.tone);});
@@ -24,14 +103,99 @@
       if(tab.dataset.pending)tab.setAttribute('aria-label',tab.textContent.trim()+' · '+(tab.dataset.pending==='error'?'Impedimento':'Atenção'));else tab.removeAttribute('aria-label');
     });var problem=root.querySelector('[data-static-problem]'),state=sections&&sections.static;if(problem&&state){problem.hidden=['warning','error','stale'].indexOf(state.state)<0&&state.tone!=='warning'&&state.tone!=='error';problem.textContent='STATIC: '+state.message;}}
     function publication(){if(!root)return Promise.resolve();return request('publication-status').then(function(d){var b=root.querySelector('[data-publication-badge]');b.textContent=d.label;b.dataset.tone=d.tone;sectionBadges(d.sections);if(typeof settingsUI!=='undefined'&&settingsUI)settingsUI.setPublicationBlockers(d.configuration_blockers);root.querySelector('[data-publication-message]').textContent=d.message+(d.published_at?' Última entrega: '+(window.gambAdminTime?window.gambAdminTime(d.published_at):d.published_at)+'.':'');});}
-    function watch(id){clearTimeout(timer);activeId=id;function tick(){request('operation-status?id='+encodeURIComponent(id)).then(function(s){if(activeId!==id)return;render(s);if(terminal(s)){activeId='';if(responsePendingId!==id)lock(false);publication().catch(function(){});}else timer=setTimeout(tick,document.hidden?1800:650);}).catch(function(e){if(activeId!==id)return;notice.querySelector('[data-process-message]').textContent='Consulta de progresso indisponível: '+e.message+' A execução no servidor pode continuar. Não inicie outra operação.';timer=setTimeout(tick,2500);});}tick();}
-    function task(kind,route,payload,done,onError){if(busy)return Promise.resolve();lock(true);render(local('Preparando operação','running','Solicitando a execução ao servidor.',0));var id='';return request('operations',{kind:kind}).then(function(s){id=s.id;responsePendingId=id;render(s);watch(id);return request(route,Object.assign({},payload||{},{_gamb_operation:id}));}).then(function(d){return request('operation-status?id='+encodeURIComponent(id)).then(function(s){if(activeId===id){clearTimeout(timer);activeId='';}render(s);responsePendingId='';lock(false);return Promise.resolve(done&&done(d)).then(publication);});}).catch(function(e){if(settingsUI&&['settings','public-url','destination-directory'].includes(route))settingsUI.markPublicationError(e);if(onError)onError(e);responsePendingId='';if(!id){lock(false);fail(e);return;}return request('operation-status?id='+encodeURIComponent(id)).then(function(s){render(s);if(terminal(s)){clearTimeout(timer);activeId='';lock(false);}else{watch(id);notice.querySelector('[data-process-message]').textContent+=' A resposta não chegou; o acompanhamento permanece ativo.';}}).catch(function(){fail(e);watch(id);});});}
+    function stopWatching(id) {
+      if(activeId!==id)return;
+      clearTimeout(timer);
+      activeId='';
+    }
+    function operationStatus(id) {
+      return request('operation-status'+(id?'?id='+encodeURIComponent(id):''));
+    }
+    function watch(id, controller) {
+      clearTimeout(timer);
+      activeId=id;
+      var failures=0;
+      async function tick() {
+        try {
+          var state=await operationStatus(id);
+          if(activeId!==id)return;
+          failures=0;
+          render(state);
+          if(terminal(state)){
+            stopWatching(id);
+            if(!controller){lock(false);publication().catch(function(){});}
+            return;
+          }
+        } catch(error) {
+          if(activeId!==id)return;
+          if(error.status===410||++failures>=2){
+            stopWatching(id);
+            detachedId=id;
+            if(controller){controller.abort();}
+            else{lock(false);fail(Error('A consulta de progresso foi interrompida. Recarregue a página para verificar o estado no servidor.'));}
+            return;
+          }
+        }
+        timer=setTimeout(tick,document.hidden?1800:850);
+      }
+      timer=setTimeout(tick,650);
+    }
+    async function task(kind,route,payload,done,onError) {
+      if(busy)return;
+      lock(true);
+      render(local('Preparando operação','running','Solicitando a execução ao servidor.',0));
+      var id='', controller=new AbortController(), data;
+      try {
+        var state=await request('operations',{kind:kind});
+        id=state.id;
+        detachedId='';
+        render(state);
+        watch(id,controller);
+        var timeout=kind==='settings'?20000:kind==='diagnostics'?45000:180000;
+        data=await request(route,Object.assign({},payload||{},{_gamb_operation:id}),timeout,controller);
+      } catch(error) {
+        if(settingsUI&&['settings','public-url','destination'].includes(route))settingsUI.markPublicationError(error);
+        if(onError)onError(error);
+        var observed=id&&last&&last.id===id?last:null;
+        if(observed&&observed.status==='queued'){request('operation-control',{id:id,action:'cancel'}).catch(function(){});}
+        if(!observed||!terminal(observed)){
+          detachedId=id;
+          fail(error);
+        }
+        return;
+      } finally {
+        stopWatching(id);
+        lock(false);
+      }
+      if(!last||last.id!==id||!terminal(last)){
+        var checks=data.installation&&data.installation.checks||[];
+        var audited=data.audit&&data.audit.success===false;
+        var summary=data.report&&data.report.summary||{};
+        var warning=checks.some(function(check){return check.status!=='ok';})||summary.attention||summary.failed||summary.unverified||data.dependency_warnings;
+        var status=audited?'error':warning?'warning':'success';
+        render(Object.assign({},last,local(last&&last.label,status,audited?'Auditoria concluída com impedimentos.':warning?'Operação concluída. Confira os resultados.':'Operação concluída.',100),{cancellable:false,controllable:false}));
+        operationStatus(id).then(function(state){if(!busy&&last&&last.id===id&&terminal(state))render(state);}).catch(function(){});
+      }
+      try { if(done)await done(data); }
+      catch(error){if(!busy)notice.querySelector('[data-process-message]').textContent+=' Atualize a página para recarregar os dados.';}
+      if(!busy)publication().catch(function(){});
+    }
     function load(label,callback){if(busy)return Promise.resolve().then(callback).catch(function(){});render(local(label,'running','Carregando dados.',0));return Promise.resolve().then(callback).then(function(){if(!busy)render(local(label,'success','Dados carregados.',100));}).catch(function(e){if(!busy)fail(e,label);});}
     window.addEventListener('beforeunload',function(e){if(busy){e.preventDefault();e.returnValue='';}});
     var observing=false;
-    setInterval(function(){if(busy||observing)return;observing=true;request('operation-status').then(function(s){if(s.id&&!terminal(s)&&!busy){lock(true);render(s);watch(s.id);}}).catch(function(){}).finally(function(){observing=false;});},5000);
+    function observe(){
+      if(busy||observing)return;
+      observing=true;
+      operationStatus().then(function(s){
+        if(busy||!s.id)return;
+        if(!terminal(s)&&s.id!==detachedId){lock(true);render(s);watch(s.id);}
+        else if(terminal(s)&&(s.id===detachedId||(!last&&['error','cancelled'].includes(s.status)))){detachedId='';render(s);}
+      }).catch(function(){}).finally(function(){observing=false;});
+    }
+    observe();
+    setInterval(observe,5000);
     if(single)single.addEventListener('click',function(){task('single','apply-single',{post_id:Number(single.dataset.gambSingle)});});
-    if(!root){request('operation-status').then(function(s){if(s.id&&!terminal(s)){lock(true);render(s);watch(s.id);}}).catch(function(){});return;}
+    if(!root)return;
     var workspaceFrame,sidebar=root.querySelector('.gamb-sidebar'),adminBar=document.getElementById('wpadminbar'),layout=root.querySelector('.gamb-layout'),workspaceSlot=document.createElement('div');
     workspaceSlot.className='gamb-workspace-slot';layout.parentNode.insertBefore(workspaceSlot,layout);workspaceSlot.appendChild(layout);
     function workspace(){workspaceFrame=null;var bar=adminBar?Math.max(0,adminBar.getBoundingClientRect().bottom):0,top=Math.max(bar,(document.querySelector('.gamb-original-notice')||{getBoundingClientRect:function(){return {bottom:0};}}).getBoundingClientRect().bottom)+6,height=notice.hidden?0:notice.getBoundingClientRect().height,offset=top+height+(height?12:0);root.style.setProperty('--gamb-toolbar-top',top+'px');root.style.setProperty('--gamb-workspace-top',offset+'px');root.classList.add('gamb-workspace-ready');var slot=workspaceSlot.getBoundingClientRect();root.style.setProperty('--gamb-workspace-visible-top',Math.max(offset,slot.top)+'px');root.style.setProperty('--gamb-workspace-left',slot.left+'px');root.style.setProperty('--gamb-workspace-width',slot.width+'px');root.classList.toggle('gamb-workspace-docked',innerHeight>520&&slot.top<=offset+1);}
@@ -77,14 +241,25 @@
     root.querySelector('[data-remove-github-token]').addEventListener('click', removeGithubToken);
     root.querySelector('[data-check-updates]').addEventListener('click',function(){task('updates','check-updates',{},security);});
     root.querySelector('[data-run-audit]').addEventListener('click',function(){task('audit','audit',{},function(){return insightsUI.refresh();});});
-    function diagnostics(d){var a=d.installation||{},r=d.publication&&d.publication.dependencies?d.publication:a.resources||{},list=root.querySelector('[data-installation-checks]');root.querySelector('[data-diagnostics-time]').textContent=a.checked_at||'Não realizada';list.replaceChildren();(a.checks||[]).forEach(function(c){var i=document.createElement('li');i.textContent=({ok:'Verificado',warning:'Atenção',error:'Impedimento'}[c.status]||'Informação')+': '+c.message;list.appendChild(i);});root.querySelector('[data-dependency-summary]').textContent=(r.dependencies||[]).length+' dependência(s); '+(r.external_navigation_count||0)+' link(s) externo(s) de navegação. '+(r.limited?'Limite de inspeção atingido. ':'')+(r.scope||'');list=root.querySelector('[data-dependency-list]');list.replaceChildren();(r.dependencies||[]).forEach(function(c){var i=document.createElement('li');i.textContent=c.kind+': '+c.url;list.appendChild(i);});}
-    root.querySelector('[data-run-diagnostics]').addEventListener('click',function(){task('diagnostics','diagnostics',{},function(d){diagnostics(d);return insightsUI.refresh();});});
+    function diagnostics(){return insightsUI.refresh();}
+    root.querySelector('[data-run-diagnostics]').addEventListener('click',function(){task('diagnostics','diagnostics',{},diagnostics);});
+    root.addEventListener('click',function(event){
+      var button=event.target.closest('[data-fix-setting]');
+      if(!button)return;
+      var field=button.dataset.fixSetting;
+      if(!/^[a-z_]+$/.test(field))return;
+      var target=field==='origin'?root.querySelector('[data-origin-setting]'):root.querySelector('[data-blocking-option="'+field+'"]');
+      var panel=target&&target.closest('.gamb-panel');
+      if(!panel)return;
+      var tab=root.querySelector('[aria-controls="'+panel.id+'"]');
+      if(tab){select(tab,false);target.focus();}
+    });
     function backups(){return request('backups').then(function(rows){var box=root.querySelector('[data-backup-list]');box.replaceChildren();if(!rows.length){box.textContent='Nenhuma cópia de segurança registrada.';return;}var table=document.createElement('table'),head=document.createElement('thead'),tr=document.createElement('tr'),body=document.createElement('tbody');['Arquivo','Data','Tamanho','Ações'].forEach(function(t){var c=document.createElement('th');c.scope='col';c.textContent=t;tr.appendChild(c);});head.appendChild(tr);table.appendChild(head);rows.forEach(function(b){var row=document.createElement('tr');[b.filename,b.created_at,b.size_formatted].forEach(function(t,i){var c=document.createElement('td');c.textContent=t;if(i===0)c.className=/\.zip$/i.test(b.filename)?'gamb-backup-zip':'gamb-backup-sql';row.appendChild(c);});var actions=document.createElement('td'),controls=document.createElement('div'),link=document.createElement('a'),remove=document.createElement('button');controls.className='gamb-backup-actions';link.href=b.download_url;link.className='button button-primary';link.textContent='Baixar';link.setAttribute('aria-label','Baixar '+b.filename);controls.appendChild(link);remove.type='button';remove.className='button gamb-button-danger';remove.textContent='Excluir';remove.setAttribute('aria-label','Excluir '+b.filename);remove.addEventListener('click',function(){if(!busy&&confirm('Excluir esta cópia de segurança?'))task('backup-delete','backup/delete',{filename:b.filename},backups);});controls.appendChild(remove);actions.appendChild(controls);row.appendChild(actions);body.appendChild(row);});table.appendChild(body);box.appendChild(table);});}
     function monitor(){return request('version-monitor').then(function(d){root.querySelector('[data-monitor-status]').textContent=(d.enabled?'Habilitado. ':'Desabilitado. ')+'Conexão recebida de: '+d.peer+'. IP avaliado: '+(d.client_ip||'não identificado; confira os proxies confiáveis')+'. '+(d.allowed?'Esta origem está autorizada.':'Acesso bloqueado. Cadastre o IP avaliado, se ele for seu e autorizado. IP privado como 192.168.18.11 não representa sua conexão na internet. Confira proxies com a hospedagem e salve antes de testar.');});}
     root.querySelector('[data-test-monitor]').addEventListener('click',function(){if(busy)return;load('Verificação do monitor',function(){var u=new URL(root.querySelector('[data-monitor-url]').href);if(u.origin!==location.origin)throw Error('O endpoint deve pertencer à origem atual.');return fetch(u.href,{credentials:'omit',cache:'no-store',mode:'same-origin'}).then(function(r){if(!(r.headers.get('content-type')||'').includes('application/json'))throw Error('HTTP '+r.status+': o endereço do monitor não respondeu em JSON. Confira se a versão atual do Static Guard está instalada e ativa e se o servidor encaminha /monitor-version ao WordPress, sem cache ou bloqueio de firewall.');return r.json().then(function(d){var output=root.querySelector('[data-monitor-result]');output.hidden=false;output.textContent='HTTP '+r.status+'\n'+JSON.stringify(d,null,2);if(!r.ok)throw Error(d.message||'Acesso recusado conforme a política de IPs.');});});});});
     var tabs=Array.from(root.querySelectorAll('[data-tab]'));
     root.querySelectorAll('.gamb-admin-nav').forEach(function(n){n.setAttribute('role','tablist');n.setAttribute('aria-orientation','vertical');});
-    function select(b,fetchData){tabs.forEach(function(t){var on=t===b;t.setAttribute('aria-pressed',String(on));t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;});root.querySelectorAll('.gamb-admin-nav').forEach(function(n){if(!n.querySelector('[aria-selected=true]'))n.querySelector('[data-tab]').tabIndex=0;});root.querySelectorAll('.gamb-panel').forEach(function(p){p.hidden=p.id!==b.getAttribute('aria-controls');if(!p.hidden){p.scrollTop=0;root.querySelector('[data-settings-footer]').hidden=!p.hasAttribute('data-settings-panel');}});b.closest('details').open=true;if(settingsUI)settingsUI.sync();requestAnimationFrame(function(){var rect=b.getBoundingClientRect(),view=sidebar.getBoundingClientRect();if(rect.top<view.top||rect.bottom>view.bottom)sidebar.scrollTop+=rect.top-view.top-sidebar.clientHeight/3;});if(fetchData){if(b.dataset.tab==='destination-audit')load('Auditoria',function(){return destinationAuditUI.refresh();});if(b.dataset.tab==='backup')load('Lista de backups',backups);if(b.dataset.tab==='diagnostics'||b.dataset.tab==='dependencies')load('Diagnóstico registrado',function(){return request('diagnostics').then(diagnostics);});if(b.dataset.tab==='updates')load('Atualizações e auditoria',function(){return request('security-status').then(security);});if(b.dataset.tab==='monitor')load('Monitor da versão WordPress',monitor);}}
+    function select(b,fetchData){tabs.forEach(function(t){var on=t===b;t.setAttribute('aria-pressed',String(on));t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;});root.querySelectorAll('.gamb-admin-nav').forEach(function(n){if(!n.querySelector('[aria-selected=true]'))n.querySelector('[data-tab]').tabIndex=0;});root.querySelectorAll('.gamb-panel').forEach(function(p){p.hidden=p.id!==b.getAttribute('aria-controls');if(!p.hidden){p.scrollTop=0;root.querySelector('[data-settings-footer]').hidden=!p.hasAttribute('data-settings-panel');}});b.closest('details').open=true;if(settingsUI)settingsUI.sync();requestAnimationFrame(function(){var rect=b.getBoundingClientRect(),view=sidebar.getBoundingClientRect();if(rect.top<view.top||rect.bottom>view.bottom)sidebar.scrollTop+=rect.top-view.top-sidebar.clientHeight/3;});if(fetchData){if(b.dataset.tab==='destination-audit')load('Auditoria',function(){return destinationAuditUI.refresh();});if(b.dataset.tab==='backup')load('Lista de backups',backups);if(b.dataset.tab==='diagnostics'||b.dataset.tab==='dependencies')load('Diagnóstico registrado',diagnostics);if(b.dataset.tab==='updates')load('Atualizações e auditoria',function(){return request('security-status').then(security);});if(b.dataset.tab==='monitor')load('Monitor da versão WordPress',monitor);}}
     tabs.forEach(function(b){b.classList.add('gamb-tab');b.setAttribute('role','tab');b.id='gamb-tab-'+b.dataset.tab;var p=root.querySelector('#'+b.getAttribute('aria-controls'));p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby',b.id);p.tabIndex=0;b.addEventListener('click',function(){select(b,true);});b.addEventListener('keydown',function(e){var a=Array.from(b.parentNode.querySelectorAll('[data-tab]')),i=a.indexOf(b),t;if(e.key==='ArrowDown'||e.key==='ArrowRight')t=a[(i+1)%a.length];if(e.key==='ArrowUp'||e.key==='ArrowLeft')t=a[(i+a.length-1)%a.length];if(e.key==='Home')t=a[0];if(e.key==='End')t=a[a.length-1];if(t){e.preventDefault();t.focus({preventScroll:true});select(t,true);}});});
     var sections=Array.from(root.querySelectorAll('.gamb-sidebar details'));sections.forEach(function(d){d.addEventListener('toggle',function(){if(d.open)sections.forEach(function(o){if(o!==d)o.open=false;});});});select(tabs[0],false);
     root.querySelectorAll('[data-section-badge]').forEach(function(badge){

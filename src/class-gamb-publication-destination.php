@@ -6,11 +6,51 @@ if (!defined('ABSPATH')) { exit; }
 /** Uma única validação para o formulário, criação explícita e entrega da exportação. */
 final class Publication_Destination {
     public const REVIEW_OPTION = 'gamb_static_guard_destination_review';
+    public const VALID_SETTINGS_OPTION = 'gamb_static_guard_valid_publication_settings';
+    private const SETTINGS_FIELDS = array(
+        'delivery_method', 'local_dir', 'destination_url_type', 'destination_scheme', 'destination_host',
+        'relative_path', 'destination_environment', 'post_types', 'generate_404', 'custom_404_page',
+        'fallback_404', 'require_local_dependencies', 'include_archives', 'include_pagination',
+        'include_sitemap', 'smart_crawl', 'crawlers', 'use_search', 'use_minify', 'minify_html',
+        'minify_css', 'minify_js',
+    );
     public static function review_required(): bool {
         return get_option(self::REVIEW_OPTION, '') !== Publication_Status::destination();
     }
     public static function confirm_review(): void {
         update_option(self::REVIEW_OPTION, Publication_Status::destination(), false);
+    }
+    public static function reviewed_destination_error() {
+        $settings = Options::instance()->get_all();
+        try { Static_Engine::resolve_public_base($settings); }
+        catch (\RuntimeException $error) { return new \WP_Error('invalid_public_destination', $error->getMessage()); }
+        if ($settings['delivery_method'] === 'zip') { return null; }
+        $path = self::validate($settings['local_dir']);
+        if (is_wp_error($path)) { return $path; }
+        if (Publication_View::delivery_conflict($settings, $path)) {
+            return new \WP_Error('invalid_local', 'Use outra pasta para preservar a publicação ativa da URL principal.');
+        }
+        return null;
+    }
+    public static function remember_configuration(): void {
+        $settings = array_intersect_key(Options::instance()->get_all(), array_flip(self::SETTINGS_FIELDS));
+        $origin = Origin_Context::canonical();
+        $custom = (bool) get_option(Admin_Controller::URL_MODE_OPTION, Static_Engine::resolve_public_base($settings) !== $origin);
+        update_option(self::VALID_SETTINGS_OPTION, array('settings'=>$settings, 'custom'=>$custom), false);
+    }
+    public static function remember_existing_configuration(): void {
+        if (self::last_valid_configuration()) { return; }
+        $record = get_option(Publication_Status::OPTION, array());
+        $settings = Options::instance()->get_all();
+        if (($record['destination'] ?? '') === Publication_Status::destination() &&
+            Publication_View::local_delivery_error($settings) === null) {
+            self::remember_configuration();
+        }
+    }
+    public static function last_valid_configuration(): array {
+        $record = get_option(self::VALID_SETTINGS_OPTION, array());
+        if (!is_array($record['settings'] ?? null)) { return array(); }
+        return array('settings'=>array_intersect_key($record['settings'], array_flip(self::SETTINGS_FIELDS)), 'custom'=>!empty($record['custom']));
     }
     public static function inspect($value, bool $create = false, bool $audit_read_only = false) {
         if($audit_read_only&&$create){return new \WP_Error('readonly_destination','A inspeção de auditoria não cria pastas.');}

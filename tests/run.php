@@ -34,7 +34,12 @@ function get_stylesheet_directory() { return WP_CONTENT_DIR . '/themes/example';
 function get_template_directory() { return get_stylesheet_directory(); }
 function wp_upload_dir() { return array( 'basedir' => WP_CONTENT_DIR . '/uploads', 'baseurl' => home_url( '/wp-content/uploads' ) ); }
 function get_temp_dir() { return trailingslashit( sys_get_temp_dir() ); }
-function wp_mkdir_p( $path ) { return is_dir( $path ) || mkdir( $path, 0777, true ); }
+function wp_mkdir_p($path) {
+    clearstatcache(true, $path);
+    if (is_dir($path) || @mkdir($path, 0777, true)) { return true; }
+    clearstatcache(true, $path);
+    return is_dir($path);
+}
 require dirname( __DIR__ ) . '/src/class-gamb-storage.php';
 require dirname( __DIR__ ) . '/src/class-gamb-options.php';
 require dirname( __DIR__ ) . '/src/class-gamb-publication-destination.php';
@@ -42,6 +47,7 @@ require dirname( __DIR__ ) . '/src/class-gamb-admin-insights.php';
 require dirname( __DIR__ ) . '/src/class-gamb-guard-suite.php';
 require dirname( __DIR__ ) . '/src/class-gamb-frontend-policy.php';
 require dirname( __DIR__ ) . '/src/class-gamb-static-engine.php';
+require dirname( __DIR__ ) . '/src/class-gamb-local-delivery.php';
 require dirname( __DIR__ ) . '/src/class-gamb-backup-service.php';
 require dirname( __DIR__ ) . '/src/class-gamb-installation-checks.php';
 require dirname( __DIR__ ) . '/src/class-gamb-dom-parser.php';
@@ -56,7 +62,7 @@ function size_format( $size ) { return $size . ' B'; }
 function admin_url( $path ) { return 'https://example.test/wp-admin/' . $path; }
 function wp_create_nonce( $action ) { return 'test-nonce'; }
 function wp_json_encode( $value, $flags = 0 ) { return json_encode( $value, $flags ); }
-class WP_Error { public $code; public $message; public $data; public function __construct($code='', $message='', $data=array()) { $this->code=$code; $this->message=$message; $this->data=$data; } public function get_error_message() { return $this->message; } }
+class WP_Error { public $code; public $message; public $data; public function __construct($code='', $message='', $data=array()) { $this->code=$code; $this->message=$message; $this->data=$data; } public function get_error_code() { return $this->code; } public function get_error_message() { return $this->message; } }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
 $checks = 0;
 function expect( $condition, $name ) { global $checks; if ( ! $condition ) { throw new RuntimeException( $name ); } $checks++; }
@@ -124,7 +130,9 @@ expect( $engine->capture_response_is_valid( home_url( '/missing/' ), 404, 'front
 expect( ! $engine->capture_response_is_valid( home_url( '/missing/' ), 200, 'front=0;error=1', true ), 'Exigir HTTP 404 real no documento de erro.' );
 expect( $engine->capture_response_is_valid( home_url( '/manual.html' ), 200, '' ), 'Preservar captura de HTML local fora do roteamento WordPress.' );
 if ( ! function_exists( 'wp_remote_get' ) ) {
-    function wp_remote_get($url, $args) { return array($url, $args); }
+    function wp_remote_get($url, $args) {
+        return isset($GLOBALS['fixture_http']) ? ($GLOBALS['fixture_http'])($url, $args) : array($url, $args);
+    }
 }
 expect(\GambWPStaticGuard\Options::get_default_options()['generate_404'] === false, 'Instalações novas deixam o modelo 404 desmarcado por padrão.');
 $probe_fixture = $GLOBALS['fixture_options'];
@@ -180,6 +188,8 @@ require __DIR__ . '/destination-audit.php';
 require __DIR__ . '/publication-view.php';
 require __DIR__ . '/origin-access.php';
 require __DIR__ . '/admin-controls.php';
+require __DIR__ . '/diagnostics-recovery.php';
+require __DIR__ . '/local-delivery.php';
 expect(\GambWPStaticGuard\Options::get_default_options()['delivery_method'] === 'local', 'Entrega local por padrão.');
 $destination = wp_normalize_path(__DIR__ . '/runtime/gamb-create-' . bin2hex(random_bytes(5)));
 $inspected = \GambWPStaticGuard\Publication_Destination::inspect($destination);

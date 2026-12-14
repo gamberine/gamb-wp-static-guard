@@ -55,6 +55,16 @@ expect(Progress::snapshot()['status']==='error' && !str_contains(Progress::snaps
 expect(Progress::snapshot($job['id'])['status']==='error','Preservar resultado anterior para usuários concorrentes.');
 update_option(Progress::OPTION,array('id'=>'stale','status'=>'running','updated'=>time()-100,'percent'=>25));
 expect(Progress::snapshot()['status']==='error','Detectar execução interrompida sem lock ativo.');
+foreach (array(1=>33, 2=>66) as $phase=>$percent) {
+    Progress::execute(null, 'settings', static function () use ($phase) {
+        Progress::phase('settings', $phase, 3, 1, 1, 'Validando ajuste.');
+        return new WP_Error('fixture', 'O ajuste precisa de correção.');
+    });
+    $state = Progress::snapshot();
+    expect($state['status'] === 'error' && $state['percent'] === $percent && $state['clearable'], 'Encerrar falha de configuração no percentual efetivamente concluído.');
+    update_option(Progress::OPTION, array_replace($state, array('status'=>'running', 'owner'=>1)));
+    expect(Progress::snapshot()['status'] === 'error', 'Reconhecer worker abandonado mesmo com heartbeat recente.');
+}
 $options->set('first_full_export_completed',false);delete_option(Publication::OPTION);delete_option(Publication::REVISION);
 expect(Publication::snapshot()['state']==='unpublished','Identificar primeira publicação pendente.');
 Publication::complete(Publication::revision());

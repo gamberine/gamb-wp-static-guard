@@ -251,7 +251,36 @@ class Installation_Checks {
 
     public static function latest( $run_if_missing = false ) {
         $report = get_option( self::REPORT_OPTION, array() );
-        return $run_if_missing && ( ! is_array( $report ) || ( $report['version'] ?? '' ) !== GAMB_STATIC_WP_VERSION ) ? self::run() : $report;
+        if (is_array($report) && !empty($report) && ($report['configuration'] ?? '') === self::configuration_signature() && ($report['version'] ?? '') === GAMB_STATIC_WP_VERSION) {
+            return $report;
+        }
+        if ($run_if_missing) { return self::run(); }
+        return empty($report) ? array() : array('stale'=>true);
+    }
+
+    public static function configuration_signature(): string {
+        $options = Options::instance()->get_all();
+        $fields = array('generate_404', 'custom_404_page', 'fallback_404', 'ensure_home_canonical', 'post_types', 'require_local_dependencies', 'audit_unresolved_shortcodes', 'guard_strict_static_html', 'auto_export');
+        return hash('sha256', wp_json_encode(array(
+            home_url('/'), get_stylesheet(), PHP_VERSION, Publication_Status::destination(), Publication_Status::revision(),
+            array_intersect_key($options, array_flip($fields)),
+        )));
+    }
+
+    /** Classify transport errors without recording credentials, internal addresses or raw headers. */
+    public static function origin_transport_error($error): string {
+        $message = (string) $error->get_error_message();
+        if (preg_match('/\bcURL error (\d{1,3})\b/i', $message, $matches)) {
+            $hints = array(
+                6=>'O PHP não resolveu o domínio. Confira o DNS da origem no ambiente do WordPress.',
+                7=>'O PHP não conectou à origem. Confira a porta, a rota e o firewall do servidor.',
+                28=>'A origem excedeu o tempo de resposta. Confira os logs e a disponibilidade do PHP e do proxy.',
+                35=>'Falha na negociação TLS. Confira a configuração HTTPS da origem.',
+                60=>'O PHP não confiou no certificado. Confira a cadeia TLS e as autoridades certificadoras instaladas.',
+            );
+            return 'cURL ' . $matches[1] . '. ' . ($hints[(int)$matches[1]] ?? 'Confira o acesso do PHP ao endereço da origem.');
+        }
+        return 'Confira se o PHP pode fazer requisições HTTP ao endereço da origem e veja os logs do WordPress e da hospedagem.';
     }
 
     /** Summarize observations only, without copying internal headers or response contents. */
@@ -274,7 +303,10 @@ class Installation_Checks {
     public static function run() {
         Operation_Progress::phase('diagnostics',1,4,0,1,'Verificando requisitos da instalação.');
         $checks = array(); $audit = new self();
-        $add = static function( $id, $status, $message ) use ( &$checks ) { $checks[] = array( 'id' => $id, 'status' => $status, 'message' => $message ); };
+        $signature = self::configuration_signature();
+        $add = static function($id, $status, $message, $category = 'Infraestrutura', $field = '') use (&$checks) {
+            $checks[] = compact('id', 'status', 'message', 'category', 'field');
+        };
         $native_parser = class_exists( '\\Dom\\HTMLDocument' );
         $parser_available = $native_parser || class_exists( '\\DOMDocument' ) && function_exists( 'mb_encode_numericentity' );
         $add( 'html_parser', $parser_available ? 'ok' : 'error', $native_parser ? 'Parser HTML5 nativo disponível.' : ( $parser_available ? 'Parser DOMDocument e mbstring disponíveis.' : 'Habilite DOM e mbstring para a sanitização e auditoria desta versão do PHP.' ) );
@@ -286,7 +318,12 @@ class Installation_Checks {
 			'pclzip' => 'PclZip do WordPress disponível para exportação estática e backup de banco, tema e extensões.',
 		)[$zip_backend] ?? 'ZIP nativo e alternativa do WordPress indisponíveis. Habilite ZIP ou zlib para gerar pacotes ZIP.' );
         $types = array_diff( get_post_types( array( 'public' => true ), 'names' ), array( 'attachment' ) );
-        $add( 'post_types', 'ok', 'Tipos públicos disponíveis: ' . implode( ', ', $types ) . '.' );
+        $add('post_types', $types ? 'ok' : 'error', $types ? 'Tipos públicos disponíveis: ' . implode(', ', $types) . '.' : 'A origem está sem tipos de conteúdo públicos.', 'Configuração', 'post_types');
+        $destination_error = Publication_Destination::reviewed_destination_error();
+        if (is_wp_error($destination_error)) {
+            $url_error = $destination_error->get_error_code() === 'invalid_public_destination';
+            $add('destination', 'error', $destination_error->get_error_message(), $url_error ? 'Configuração' : 'Pasta e permissões', $url_error ? 'public_url' : 'local_dir');
+        }
         $add( 'first_export', 'ok', Options::instance()->get( 'first_full_export_completed', false ) ? 'Primeira publicação completa já concluída.' : 'A primeira publicação será completa; os outros escopos serão liberados após a entrega.' );
         if ( Options::instance()->get( 'auto_export', true ) && defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ) { $add( 'cron', 'warning', 'O agendador por visitas está desabilitado. A atualização automática requer agendador externo configurado.' ); }
         $probe_urls = Frontend_Policy::capture_probe_urls();
@@ -297,15 +334,22 @@ class Installation_Checks {
             Operation_Progress::phase('diagnostics','home' === $kind ? 2 : 3,4,0,1,'Consultando a origem: ' . $kind . '.');
             $args = array( 'timeout' => 15, 'redirection' => 0, 'limit_response_size' => 2097152, 'headers' => array( 'X-Gamb-Static-Export' => Frontend_Policy::export_context_token() ) );
             $response = 'error' === $kind ? Frontend_Policy::request_error_capture( $url, $args ) : wp_remote_get( $url, $args );
-            if ( is_wp_error( $response ) ) { $add( $kind, 'error', 'Não foi possível consultar a origem: ' . $kind . '. Verifique o acesso HTTP local.' ); continue; }
+            $label = $kind === 'home' ? 'Home da origem' : 'Página 404 da origem';
+            if (is_wp_error($response)) {
+                $add($kind, 'error', $label . ' inacessível. ' . self::origin_transport_error($response), 'Comunicação', 'origin');
+                continue;
+            }
             $status = (int) wp_remote_retrieve_response_code( $response );
             $context = wp_remote_retrieve_header( $response, 'x-gamb-static-context' );
             $valid = Static_Engine::get_instance()->capture_response_is_valid( $url, $status, $context, 'error' === $kind );
             $detail = $valid ? ', contexto WordPress confirmado.' : ', contexto incompatível com a publicação.';
             if ( 'error' === $kind && ! $valid ) {
                 $detail = self::error_capture_detail( $status, $context );
+            } elseif (!$valid) {
+                $detail = '. Confira os redirecionamentos, o controle de acesso e se o proxy encaminha a consulta ao WordPress.';
             }
-            $add( $kind, $valid ? 'ok' : 'error', ( 'home' === $kind ? 'Home' : 'Página de erro' ) . ': HTTP ' . $status . $detail );
+            $category = in_array($status, array(401, 403), true) ? 'Permissões' : ($status >= 500 ? 'Infraestrutura' : 'Comunicação');
+            $add($kind, $valid ? 'ok' : 'error', $label . ' · HTTP ' . $status . $detail, $category, 'origin');
             $html = (string) wp_remote_retrieve_body( $response );
             if ( strlen( $html ) >= 2097152 ) { $audit->limited = true; }
             $audit->inspect_html( $html, $url );
@@ -319,8 +363,9 @@ class Installation_Checks {
         $has_theme_error = (bool) locate_template( '404.php' );
         $add( 'error_template', $has_theme_error ? 'ok' : 'warning', $has_theme_error ? 'O modelo 404 do tema será preservado.' : 'Temas clássicos sem modelo 404 recebem o modelo de apoio quando usam o fallback index.php. Modelos de blocos e de outras extensões são preservados.' );
         $dependencies = $audit->dependency_report();
-        $add( 'dependencies', empty( $dependencies['dependencies'] ) && ! $dependencies['limited'] ? 'ok' : 'warning', count( $dependencies['dependencies'] ) . ' dependência(s) externa(s) identificada(s). Links de navegação são contabilizados separadamente. ' . ( $dependencies['limited'] ? 'O limite de inspeção foi atingido.' : '' ) );
-        $report = array( 'version' => GAMB_STATIC_WP_VERSION, 'checked_at' => current_time( 'mysql' ), 'checks' => $checks, 'resources' => $dependencies );
+        $add( 'dependencies', empty( $dependencies['dependencies'] ) && ! $dependencies['limited'] ? 'ok' : 'warning', count( $dependencies['dependencies'] ) . ' dependência(s) externa(s) identificada(s). Links de navegação são contabilizados separadamente. ' . ( $dependencies['limited'] ? 'O limite de inspeção foi atingido.' : '' ), 'Publicação', 'require_local_dependencies' );
+        Operation_Progress::begin_commit();
+        $report = array( 'version' => GAMB_STATIC_WP_VERSION, 'configuration'=>$signature, 'checked_at' => current_time( 'mysql' ), 'checks' => $checks, 'resources' => $dependencies );
         update_option( self::REPORT_OPTION, $report, false );
         return $report;
     }
