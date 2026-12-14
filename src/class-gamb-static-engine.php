@@ -514,7 +514,9 @@ class Static_Engine {
 					'X-Gamb-Static-Export' => Frontend_Policy::export_context_token(),
 				),
             );
-            $resp = $expected_404 ? Frontend_Policy::request_error_capture( $url, $args ) : wp_remote_get( $url, $args );
+            $resp = class_exists( Origin_Transport::class )
+                ? Origin_Transport::get( $url, $args, $expected_404 )
+                : ( $expected_404 ? Frontend_Policy::request_error_capture( $url, $args ) : wp_remote_get( $url, $args ) );
         } finally { ini_set( 'display_errors', (string) $previous_display_errors ); }
 		if ( is_wp_error( $resp ) ) {
 			self::log_activity( 'Falha ao buscar ' . $url . ': ' . $resp->get_error_message() );

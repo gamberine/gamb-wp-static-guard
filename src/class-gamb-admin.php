@@ -29,7 +29,8 @@ class Admin_Controller
         add_action('rest_api_init', array($this, 'register_rest_routes'));
         add_action('admin_bar_menu', array($this, 'register_admin_bar_node'), 100);
         add_action('add_meta_boxes', array($this, 'register_single_push_meta_box'));
-        add_filter('plugin_action_links_gamb-wp-static-guard/gamb-wp-static-guard.php', array($this, 'add_plugin_action_links'));
+        $plugin_file = class_exists(Gamb_GitHub_Updater::class) ? Gamb_GitHub_Updater::instance()->installed_plugin_file() : 'gamb-wp-static-guard/gamb-wp-static-guard.php';
+        add_filter('plugin_action_links_' . $plugin_file, array($this, 'add_plugin_action_links'));
     }
     public function add_plugin_action_links($links)
     {
@@ -223,8 +224,8 @@ class Admin_Controller
     }
     public function rest_check_updates()
     {
-        if (! current_user_can('update_plugins')) {
-            return new \WP_Error('forbidden', 'A verificação requer permissão para atualizar plugins.', array('status' => 403));
+        if (! current_user_can('update_plugins') && ! current_user_can(is_multisite() ? 'manage_network_plugins' : 'manage_options')) {
+            return new \WP_Error('forbidden', 'A verificação requer permissão administrativa.', array('status' => 403));
         }
         $updater = Gamb_GitHub_Updater::instance();
         try {
@@ -237,7 +238,9 @@ class Admin_Controller
         if (! $release) {
             return new \WP_Error('github_unavailable', 'Não foi possível consultar uma release estável. Verifique repositório, token, conectividade e limite da API.', array('status' => 422));
         }
-        wp_update_plugins();
+        if (current_user_can('update_plugins')) {
+            wp_update_plugins();
+        }
         return $this->rest_security_status();
     }
     public function rest_audit()

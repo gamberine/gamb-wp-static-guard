@@ -20,7 +20,13 @@ final class Admin_Insights {
         $html=self::manual_html();preg_match_all('~<script\b[^>]*>(.*?)</script>~is',$html,$scripts);
         $hashes=array_map(static fn($s)=>"'sha256-".base64_encode(hash('sha256',$s,true))."'",$scripts[1]);
         status_header(200);header('Content-Type: text/html; charset=UTF-8');header('X-Content-Type-Options: nosniff');header('X-Robots-Tag: noindex, nofollow');header('Referrer-Policy: no-referrer');
-        if (isset($_SERVER['HTTP_X_GAMB_STATIC_EXPORT']) && hash_equals(Frontend_Policy::export_context_token(),(string)$_SERVER['HTTP_X_GAMB_STATIC_EXPORT'])) { header('X-Gamb-Static-Context: front=0;error=0'); }
+        if (isset($_SERVER['HTTP_X_GAMB_STATIC_EXPORT']) && hash_equals(Frontend_Policy::export_context_token(),(string)$_SERVER['HTTP_X_GAMB_STATIC_EXPORT'])) {
+            header('X-Gamb-Static-Context: front=0;error=0');
+            $challenge = $_SERVER['HTTP_X_GAMB_STATIC_CHALLENGE'] ?? '';
+            if (class_exists(Origin_Transport::class) && Origin_Transport::valid_challenge($challenge)) {
+                header('X-Gamb-Static-Proof: ' . Origin_Transport::proof_for($challenge));
+            }
+        }
         header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src ".($hashes?implode(' ',$hashes):"'none'")."; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
         echo $html;exit;
     }

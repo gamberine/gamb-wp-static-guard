@@ -10,7 +10,7 @@ final class Destination_Audit {
     private array $checks=array();
     private array $responses=array();
     private $http;
-    public function __construct(?callable $http=null) { $this->http=$http??static fn($url,$args)=>wp_remote_get($url,$args); }
+    public function __construct(?callable $http=null) { $this->http=$http??static fn($url,$args)=>class_exists(TLS_Trust::class)?TLS_Trust::get($url,$args,false):wp_remote_get($url,$args); }
     public static function latest(): array { return (array)get_option(self::REPORT_OPTION,array()); }
     public static function run(): array {
         $context=Admin_Insights::publication(1,true,true);

@@ -495,22 +495,35 @@ class Gamb_Security_Suite {
 						return $m[0];
 					}
 					$seen_ids[ $id_val ]++;
-					return $m[1] . $id_val . "-" . $seen_ids[ $id_val ] . $m[4];
+					$new_id = $id_val . "-" . $seen_ids[ $id_val ];
+					while ( isset( $seen_ids[ $new_id ] ) ) {
+						$seen_ids[ $id_val ]++;
+						$new_id = $id_val . "-" . $seen_ids[ $id_val ];
+					}
+					$seen_ids[ $new_id ] = 1;
+					return $m[1] . $new_id . $m[4];
 				},
 				$html
 			);
+		} elseif ( $opts->get( "guard_dom_fix_orphan_aria", true ) ) {
+			if ( preg_match_all( "#<[a-zA-Z0-9:-]+\\b[^>]*?\\bid=([\x27\"])([^\x27\"]+)\\1#i", $html, $id_matches ) ) {
+				foreach ( $id_matches[2] as $existing_id ) {
+					$seen_ids[ $existing_id ] = 1;
+				}
+			}
 		}
 
-		// 8. Corrige aria-labelledby órfãos em modais (Auditoria 3.3)
+		// 8. Corrige aria-labelledby órfãos preservando referências válidas múltiplas (Auditoria 3.3)
 		if ( $opts->get( "guard_dom_fix_orphan_aria", true ) ) {
 			$html = preg_replace_callback(
-				"#\\s+aria-labelledby=([\x27\"])([^\x27\"]+)\\1#i",
+				"#\\s+aria-labelledby=([\x27\"])([^\x27\"]*)\\1#i",
 				function ( $m ) use ( $seen_ids ) {
-					$ref_id = trim( $m[2] );
-					if ( ! empty( $seen_ids ) && isset( $seen_ids[ $ref_id ] ) ) {
-						return $m[0];
+					$tokens = array_values( array_filter( preg_split( "/\\s+/", trim( $m[2] ) ) ?: array() ) );
+					$valid  = array_values( array_filter( $tokens, static fn( $ref ) => isset( $seen_ids[ $ref ] ) ) );
+					if ( ! empty( $valid ) ) {
+						return count( $valid ) === count( $tokens ) ? $m[0] : " aria-labelledby=" . $m[1] . implode( " ", $valid ) . $m[1];
 					}
-					return " aria-label=\"Modal\"";
+					return "";
 				},
 				$html
 			);
@@ -1035,17 +1048,25 @@ class Gamb_Security_Suite {
 		$directory = defined( 'WPMU_PLUGIN_DIR' ) ? WPMU_PLUGIN_DIR : WP_CONTENT_DIR . '/mu-plugins';
 		if ( ! wp_mkdir_p( $directory ) || ! is_writable( $directory ) ) { return false; }
 		$file = trailingslashit( $directory ) . 'gamb-static-origin-shield.php';
-		$code = <<<'PHP'
+		$version = defined( 'GAMB_STATIC_WP_VERSION' ) ? GAMB_STATIC_WP_VERSION : '5.6.8-rc.2';
+		$code = <<<PHP
 <?php
 /** Plugin Name: Gamb WP Static Guard - Proteção da origem
- * Version: 5.6.0
+ * Version: {$version}
  * License: GPL-2.0-or-later
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
-$entry = 'gamb-wp-static-guard/gamb-wp-static-guard.php';
-$active = in_array( $entry, (array) get_option( 'active_plugins', array() ), true );
-$network = is_multisite() && isset( get_site_option( 'active_sitewide_plugins', array() )[$entry] );
-if ( ! $active && ! $network ) { return; }
+\$active = false;
+foreach ( (array) get_option( 'active_plugins', array() ) as \$plugin ) {
+	if ( is_string( \$plugin ) && basename( \$plugin ) === 'gamb-wp-static-guard.php' ) { \$active = true; break; }
+}
+\$network = false;
+if ( is_multisite() ) {
+	foreach ( array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) as \$plugin ) {
+		if ( is_string( \$plugin ) && basename( \$plugin ) === 'gamb-wp-static-guard.php' ) { \$network = true; break; }
+	}
+}
+if ( ! \$active && ! \$network ) { return; }
 if ( get_option( 'gamb_static_guard_paused', false ) ) { return; }
 if ( ! defined( 'DISALLOW_FILE_EDIT' ) ) { define( 'DISALLOW_FILE_EDIT', true ); }
 add_filter( 'xmlrpc_enabled', '__return_false', 999 );
@@ -1082,7 +1103,7 @@ PHP;
 		if ( Installation_Checks::preview_destination() ) { $rules .= "Header onsuccess unset X-Robots-Tag\nHeader always set X-Robots-Tag \"noindex, nofollow\"\n"; }
 		$rules .= "Header unset Server\nHeader always set Strict-Transport-Security \"" . self::HSTS_POLICY . "\" env=HTTPS\nHeader always set Permissions-Policy \"camera=(), microphone=(), geolocation=()\"\nHeader always set Cross-Origin-Opener-Policy \"same-origin-allow-popups\"\n";
 		$rules .= "Header always set X-Content-Type-Options \"nosniff\"\nHeader always set X-Frame-Options \"SAMEORIGIN\"\nHeader always set Referrer-Policy \"strict-origin-when-cross-origin\"\n";
-		$rules .= "Header always set Content-Security-Policy \"frame-ancestors 'self'; object-src 'none'; base-uri 'self';\"\n</IfModule>\n";
+		$rules .= "Header always set Content-Security-Policy \"frame-ancestors 'self'; object-src 'none'; base-uri 'none';\"\n</IfModule>\n";
 		return $rules;
 	}
 
@@ -1095,7 +1116,7 @@ PHP;
 			. "  Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()\n"
 			. "  Cross-Origin-Opener-Policy: same-origin-allow-popups\n"
 			. "  Strict-Transport-Security: " . self::HSTS_POLICY . "\n"
-			. "  Content-Security-Policy: upgrade-insecure-requests; frame-ancestors \x27self\x27; object-src \x27none\x27; base-uri \x27self\x27;\n\n"
+			. "  Content-Security-Policy: upgrade-insecure-requests; frame-ancestors \x27self\x27; object-src \x27none\x27; base-uri \x27none\x27;\n\n"
 			. "/v/*\n"
 			. "  Cache-Control: public, max-age=0, must-revalidate\n";
 	}

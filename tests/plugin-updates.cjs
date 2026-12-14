@@ -10,7 +10,7 @@ const status = {
 };
 const attrs = {};
 const button = {
-    dataset: { nonce: 'test-nonce' },
+    dataset: { nonce: 'test-nonce', ajaxUrl: '/wp-admin/admin-ajax.php' },
     parentNode: { querySelector: () => status },
     addEventListener(type, listener) { this.click = listener; },
     getAttribute: name => attrs[name],
@@ -24,7 +24,7 @@ const document = {
     createTextNode: value => value
 };
 vm.runInNewContext(fs.readFileSync('assets/plugin-updates.js', 'utf8'), {
-    document, window: { ajaxurl: '/wp-admin/admin-ajax.php' },
+    document, window: {},
     fetch: (url, options) => {
         requests++;
         assert.equal(url, '/wp-admin/admin-ajax.php');

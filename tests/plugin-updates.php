@@ -28,6 +28,7 @@ function wp_safe_remote_get($url, $args) { $GLOBALS['http_calls']++; return $GLO
 function wp_remote_retrieve_response_code($response) { return $response['code']; }
 function wp_remote_retrieve_body($response) { return $response['body']; }
 function is_wp_error($response) { return false; }
+function admin_url($path) { return 'https://example.test/wp-admin/' . $path; }
 function network_admin_url($path) { return 'https://example.test/wp-admin/' . $path; }
 function add_query_arg($args, $url) { return $url . '?' . http_build_query($args); }
 function wp_send_json_error($data, $status) { $GLOBALS['answer'] = array('success' => false, 'data' => $data, 'status' => $status); }
@@ -48,7 +49,7 @@ expect($updater->plugin_row_meta($meta, $plugin) === $meta, 'Ocultar ação de u
 $GLOBALS['allow'] = true;
 expect($updater->plugin_row_meta($meta, 'other/other.php') === $meta, 'Preservar a linha de outros plugins');
 $row = $updater->plugin_row_meta($meta, $plugin);
-expect($row[0] === $meta[0] && strpos($row[1], 'Buscar atualizações') !== false && $row[2] === $meta[1], 'Renderizar ícone e rótulo após a versão');
+expect($row[0] === $meta[0] && strpos($row[1], 'Buscar atualizações') !== false && strpos($row[1], 'data-ajax-url="https://example.test/wp-admin/admin-ajax.php"') !== false && $row[2] === $meta[1], 'Renderizar ícone, rótulo e endpoint após a versão');
 $GLOBALS['scripts'] = array();
 $updater->enqueue_plugin_row('themes.php');
 expect(count($GLOBALS['scripts']) === 0, 'Não carregar JS em telas não relacionadas');
@@ -78,6 +79,8 @@ $_SERVER['REQUEST_METHOD'] = 'POST';
 $updater->ajax_check_release();
 expect($GLOBALS['answer']['success'] && strpos($GLOBALS['answer']['data']['update_url'], 'action=upgrade-plugin') !== false, 'Nova versão oferece ação nativa separada');
 expect($GLOBALS['http_calls'] === 1 && $GLOBALS['wordpress_updates']->response[$plugin]->new_version === '5.6.8', 'Consulta única registra a versão atualizável');
+$cached_row = $updater->plugin_row_meta($meta, $plugin);
+expect($GLOBALS['http_calls'] === 1 && strpos($cached_row[1], 'Versão 5.6.8 disponível.') !== false && strpos($cached_row[1], 'action=upgrade-plugin') !== false && strpos($cached_row[1], 'Atualizar agora') !== false, 'Exibir link Atualizar agora imediatamente ao lado da versão quando release está em cache');
 expect($GLOBALS['wordpress_updates']->response['other/other.php'] === $other && $GLOBALS['wordpress_updates']->last_checked === 123, 'Preserva atualização de terceiros e agendamento');
 
 $GLOBALS['fixture'] = array('code' => 503, 'body' => '');
@@ -90,7 +93,8 @@ $GLOBALS['fixture'] = release('5.6.8');
 $writes = $GLOBALS['update_writes'];
 $GLOBALS['allow'] = false;
 $GLOBALS['manage'] = true;
-expect($updater->plugin_row_meta($meta,$plugin) !== $meta, 'Consultar sem permissão de instalação');
+$row_readonly = $updater->plugin_row_meta($meta,$plugin);
+expect($row_readonly !== $meta && strpos($row_readonly[1], 'Buscar atualizações') !== false && strpos($row_readonly[1], 'Atualizar agora') === false, 'Consultar sem permissão de instalação sem oferecer link de upgrade');
 $updater->ajax_check_release();
 expect($GLOBALS['answer']['success'] && $GLOBALS['answer']['data']['update_url'] === '' && $writes === $GLOBALS['update_writes'], 'Não oferecer instalar nem gravar cache quando atualização está bloqueada');
 $GLOBALS['allow'] = true;

@@ -10,7 +10,9 @@
             var controller = new AbortController();
             var timer = setTimeout(function () { controller.abort(); }, 20000);
             try {
-                var response = await fetch(window.ajaxurl, {
+                var endpoint = button.dataset.ajaxUrl || window.ajaxurl;
+                if (!endpoint) throw new Error();
+                var response = await fetch(endpoint, {
                     method: 'POST',
                     credentials: 'same-origin',
                     body: new URLSearchParams({

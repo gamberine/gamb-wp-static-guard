@@ -101,7 +101,8 @@ class Version_Monitor {
         add_filter('rest_request_after_callbacks',$protect,PHP_INT_MAX,3);
         add_filter('rest_post_dispatch',$protect,PHP_INT_MAX,3);
         add_filter('plugin_row_meta',static function($meta,$file) {
-            if ($file==='gamb-wp-static-guard/gamb-wp-static-guard.php') { $meta[]='<a href="'.esc_url(self::url()).'" target="_blank" rel="noopener noreferrer">Monitor da versão WordPress</a>'; }
+            $own = class_exists(Gamb_GitHub_Updater::class) ? Gamb_GitHub_Updater::instance()->installed_plugin_file() : 'gamb-wp-static-guard/gamb-wp-static-guard.php';
+            if ($file===$own) { $meta[]='<a href="'.esc_url(self::url()).'" target="_blank" rel="noopener noreferrer">Monitor da versão WordPress</a>'; }
             return $meta;
         },10,2);
     }

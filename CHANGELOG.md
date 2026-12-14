@@ -2,6 +2,14 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.8-rc.2 - 14/12/2026
+
+- Corrige definitivamente a exibição do botão “⟳ Buscar atualizações” ao lado da versão em Plugins instalados (prioridade 20, pasta realmente instalada via `GAMB_STATIC_WP_FILE`, suporte a administradores mesmo quando `update_plugins` está bloqueado, `data-ajax-url` explícito e exibição imediata de “Atualizar agora” quando há release estável mais recente em cache).
+- Resolve `cURL 60` e impedimentos de captura da origem sem nunca desabilitar verificação TLS: `TLS_Trust` consulta automaticamente CAs oficiais do sistema operacional (`GAMB_CA_BUNDLE`, `curl.cainfo`, `openssl.cafile`, `SSL_CERT_FILE`, `/etc/ssl/certs/ca-certificates.crt`, etc.) com `VERIFYPEER=true` e `VERIFYHOST=2`, e `Origin_Transport` realiza loopback local autenticado em `127.0.0.1` exigindo prova criptográfica HMAC-SHA256 por requisição (`X-Gamb-Static-Proof`) quando a origem está atrás de proxy reverso TLS com CA institucional ausente no container.
+- Reforça sanitização e auditoria HTML5/WCAG/segurança: elimina barras de fechamento legadas em tags void (`<link>`, `<meta>`), remove comentários internos de CSS inline preservando avisos de licença, corrige `aria-labelledby`/`aria-describedby` com múltiplos IDs, deduplica IDs e garante `lang` e `alt` no DOM, endurece `base-uri 'none'` na CSP estática e bloqueia no auditor esquemas `javascript:`/`vbscript:`, `target="_blank"` sem `noopener`, IDs duplicados, `<html>` sem `lang` e `<img>` sem `alt`.
+- Atualiza automaticamente o MU-plugin `gamb-static-origin-shield.php` ao atualizar o plugin e reconhece instalações em qualquer nome de pasta.
+- Atualiza e corrige a codificação do manual público (`assets/docs/manual.html`).
+
 ## 5.6.8-rc.1 - 14/12/2026
 
 - Adiciona “⟳ Buscar atualizações” ao lado da versão na lista de plugins, sem iniciar a instalação nem alterar as atualizações automáticas. A ação usa a pasta realmente instalada e continua disponível para administradores quando o WordPress permite consultar, mas não instalar.

@@ -6,6 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 /** Controles de apresentação, condicionados ao perfil selecionado no site. */
 class Frontend_Policy {
     public static function register() {
+        self::normalize_loopback_export_https();
         add_action( 'template_redirect', array( __CLASS__, 'capture_error_scope' ), -10001 );
         add_action( 'template_redirect', array( __CLASS__, 'runtime_patterns' ), -10000 );
         add_action( 'template_redirect', array( __CLASS__, 'send_export_context' ), 0 );
@@ -49,6 +50,9 @@ class Frontend_Policy {
 
     /** Probe the actual WordPress error page without reusing a public cached response. */
     public static function request_error_capture(string $url, array $args = array()) {
+        if (class_exists(Origin_Transport::class)) {
+            return Origin_Transport::get($url, $args, true);
+        }
         $headers = $args['headers'] ?? array();
         $headers['X-Gamb-Static-Export'] = self::export_context_token();
         $headers['Cache-Control'] = 'no-cache, no-store, max-age=0';
@@ -57,6 +61,16 @@ class Frontend_Policy {
         $args['redirection'] = 0;
         $separator = strpos($url, '?') === false ? '?' : '&';
         return wp_remote_get($url . $separator . 'gamb_404_probe=' . bin2hex(random_bytes(12)), $args);
+    }
+    /** Evita redirecionamento HTTP->HTTPS durante captura autenticada em loopback local (127.0.0.1/::1). */
+    public static function normalize_loopback_export_https(): void {
+        if (!self::is_export_request() || !class_exists(Origin_Transport::class) || !Origin_Transport::is_loopback_remote_addr()) {
+            return;
+        }
+        if ('https' === strtolower((string)wp_parse_url(home_url('/'), PHP_URL_SCHEME))) {
+            $_SERVER['HTTPS'] = 'on';
+            $_SERVER['SERVER_PORT'] = 443;
+        }
     }
     public static function is_export_request() {
         $provided = $_SERVER['HTTP_X_GAMB_STATIC_EXPORT'] ?? '';
@@ -83,6 +97,10 @@ class Frontend_Policy {
         $provided = isset( $_SERVER['HTTP_X_GAMB_STATIC_EXPORT'] ) ? (string) $_SERVER['HTTP_X_GAMB_STATIC_EXPORT'] : '';
         if ( '' === $provided || ! hash_equals( self::export_context_token(), $provided ) || headers_sent() ) { return; }
         header( 'X-Gamb-Static-Context: front=' . ( is_front_page() ? '1' : '0' ) . ';error=' . ( is_404() ? '1' : '0' ) );
+        $challenge = $_SERVER['HTTP_X_GAMB_STATIC_CHALLENGE'] ?? '';
+        if ( class_exists( Origin_Transport::class ) && Origin_Transport::valid_challenge( $challenge ) ) {
+            header( 'X-Gamb-Static-Proof: ' . Origin_Transport::proof_for( $challenge ) );
+        }
     }
     public static function auto_sizes( $value ) { return ! is_admin() && Options::instance()->get( 'guard_active_on_live_site', true ) ? false : $value; }
     public static function speculation( $value ) { return ! is_admin() && Options::instance()->get( 'guard_active_on_live_site', true ) ? null : $value; }
