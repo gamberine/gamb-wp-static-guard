@@ -50,6 +50,8 @@ jobs:
         run: |
           set -eu
           php -d error_reporting=E_ALL tests/run.php
+          php -d error_reporting=E_ALL tests/plugin-updates.php
+          node tests/plugin-updates.cjs
           node tests/admin-ui.cjs
           node tests/admin-settings.cjs
           node tests/original-access.cjs

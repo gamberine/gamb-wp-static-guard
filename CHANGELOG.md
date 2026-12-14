@@ -2,6 +2,10 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.8-rc.1 - 14/12/2026
+
+- Adiciona “⟳ Buscar atualizações” ao lado da versão na lista de plugins, sem iniciar a instalação nem alterar as atualizações automáticas. A ação usa a pasta realmente instalada e continua disponível para administradores quando o WordPress permite consultar, mas não instalar.
+
 ## 5.6.7 - 14/12/2026
 
 - Permite salvar os ajustes da publicação durante a correção de impedimentos. A ativação na URL principal usa a entrega validada para aquele endereço.
