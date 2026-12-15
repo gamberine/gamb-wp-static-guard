@@ -235,7 +235,16 @@
       });
     }
     function security(status) {
-      root.querySelector('[data-update-status]').textContent = 'Instalada: ' + status.installed + '. GitHub: ' + (status.latest || 'consulta indisponível') + '.' + (status.update_available ? ' Atualização disponível no WordPress.' : '');
+      var installed = root.querySelector('[data-installed-version]');
+      var github = root.querySelector('[data-github-version]');
+      var compared = Boolean(status.latest) && [-1, 0, 1].includes(status.version_order);
+      var order = status.version_order;
+      installed.textContent = status.installed;
+      github.textContent = status.latest || 'Consulta indisponível';
+      installed.dataset.tone = !compared ? 'neutral' : order < 0 ? 'error' : 'success';
+      github.dataset.tone = !compared ? 'neutral' : order > 0 ? 'error' : 'success';
+      github.dataset.pulse = String(compared && order < 0);
+      root.querySelector('[data-update-status]').hidden = !status.update_available;
       githubTokenState(status);
     }
     root.querySelector('[data-remove-github-token]').addEventListener('click', removeGithubToken);

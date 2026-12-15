@@ -220,7 +220,7 @@ class Admin_Controller
     {
         $updater = Gamb_GitHub_Updater::instance();
         $release = $updater->latest();
-        return rest_ensure_response(array('installed' => GAMB_STATIC_WP_VERSION, 'latest' => $release['version'] ?? null, 'update_available' => $release && version_compare($release['version'], GAMB_STATIC_WP_VERSION, '>'), 'audit' => get_option(Gamb_Static_Auditor::REPORT_OPTION, array()), 'audit_pending' => (bool) get_option(Gamb_Static_Auditor::PENDING_OPTION, false)) + self::github_token_status());
+        return rest_ensure_response(array('installed' => GAMB_STATIC_WP_VERSION, 'latest' => $release['version'] ?? null, 'version_order' => isset($release['version']) ? version_compare(GAMB_STATIC_WP_VERSION, $release['version']) : null, 'update_available' => $release && version_compare($release['version'], GAMB_STATIC_WP_VERSION, '>'), 'audit' => get_option(Gamb_Static_Auditor::REPORT_OPTION, array()), 'audit_pending' => (bool) get_option(Gamb_Static_Auditor::PENDING_OPTION, false)) + self::github_token_status());
     }
     public function rest_check_updates()
     {
@@ -861,7 +861,9 @@ class Admin_Controller
                         <h2 id="gamb-updates-heading">Atualizações do plugin</h2>
                         <p>As versões são consultadas no GitHub Releases. A instalação e a ativação das atualizações automáticas utilizam os controles nativos do WordPress.</p>
                         <p class="gamb-update-status" role="status" aria-live="polite">
-                            <span data-update-status>Instalada: <?php echo esc_html(GAMB_STATIC_WP_VERSION); ?>.</span>
+                            <span class="gamb-version-item">Instalada: <span class="gamb-badge gamb-version-tag" data-installed-version data-tone="neutral"><?php echo esc_html(GAMB_STATIC_WP_VERSION); ?></span></span>
+                            <span class="gamb-version-item">GitHub: <span class="gamb-badge gamb-version-tag" data-github-version data-tone="neutral">Aguardando consulta</span></span>
+                            <span data-update-status hidden>Atualização disponível no WordPress.</span>
                         </p>
                         <div class="gamb-action-row">
                         <button type="button" class="button" data-check-updates>Verificar atualizações agora</button>

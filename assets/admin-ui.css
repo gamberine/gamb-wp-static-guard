@@ -849,6 +849,18 @@
     flex-wrap: wrap;
     gap: 6px 12px;
 }
+.gamb-version-item { display: inline-flex; align-items: center; gap: 6px; }
+.gamb-admin .gamb-version-tag { font-weight: 700; }
+.gamb-admin .gamb-version-tag[data-tone="success"] { color: #166534; border-color: #93c5a3; background: #eef9f0; }
+.gamb-admin .gamb-version-tag[data-tone="error"] { color: #991b1b; border-color: #e3a6a4; background: #fff1f0; }
+@media (prefers-reduced-motion: no-preference) {
+    .gamb-version-tag[data-pulse="true"] { animation: gamb-version-pulse 1.6s ease-out 3; }
+}
+@keyframes gamb-version-pulse {
+    from { box-shadow: 0 0 0 0 rgb(22 101 52 / 35%); }
+    to { box-shadow: 0 0 0 5px rgb(22 101 52 / 0%); }
+}
+
 .gamb-token-status { flex: 0 0 auto; flex-wrap: nowrap; gap: 4px; white-space: nowrap; }
 
 #panel-updates { container: gamb-updates / inline-size; }
