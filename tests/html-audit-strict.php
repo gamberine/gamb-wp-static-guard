@@ -59,7 +59,7 @@ use GambWPStaticGuard\Installation_Checks as StrictChecks;
         // 5. Manual público livre de corrupção de codificação e aprovado no auditor.
         $manual = (string)file_get_contents(dirname(__DIR__) . '/assets/docs/manual.html');
         expect(!preg_match('/\xEF\xBF\xBD|subdom\?nios|n\?o\s|publica\?\?o/', $manual), 'Manual público sem caracteres corrompidos.');
-        expect(str_contains($manual, '5.6.8-rc.2'), 'Manual público atualizado para a versão atual.');
+        expect(preg_match('/^\s*\* Version:\s*(\S+)/m', (string) file_get_contents(dirname(__DIR__) . '/gamb-wp-static-guard.php'), $pluginVersion) && str_contains($manual, $pluginVersion[1]), 'Manual público atualizado para a versão atual.');
         expect(!StrictAuditor::inspect($manual, false, true), 'Manual público aprovado em todos os controles estritos.');
     } finally {
         foreach ($saved as $k => $v) { $options->set($k, $v); }

@@ -2,6 +2,10 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.8-rc.3 - 15/12/2026
+
+- Evita erro de JavaScript quando o controle antigo de apresentacao da origem nao existe, preservando os avisos e a inicializacao do botao de conversao.
+
 ## 5.6.8-rc.2 - 14/12/2026
 
 - Corrige definitivamente a exibição do botão “⟳ Buscar atualizações” ao lado da versão em Plugins instalados (prioridade 20, pasta realmente instalada via `GAMB_STATIC_WP_FILE`, suporte a administradores mesmo quando `update_plugins` está bloqueado, `data-ajax-url` explícito e exibição imediata de “Atualizar agora” quando há release estável mais recente em cache).

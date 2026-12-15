@@ -92,13 +92,14 @@
       root.querySelector('[data-delivery-local]').hidden=!local;root.querySelector('[data-delivery-zip]').hidden=local;
       put('[data-delivery-format]',{relative:'Use para um site publicado em servidor. Os links usam caminhos como /noticias/ e acompanham o domínio de acesso.',absolute:'Os links incluem protocolo e domínio. Use quando precisarem apontar sempre para a URL pública definida no box 1.',offline:'Os links são calculados entre os arquivos HTML. Use em pacotes preparados para esse tipo de navegação e valide o resultado no destino.'}[format]);
       put('[data-delivery-environment]',environment==='production'?'Para o site que será divulgado ao público. Mantém as regras de indexação da origem; não força a inclusão nos buscadores.':(environment==='preview'?'Para apresentar e revisar antes de publicar. ':'Para testar o funcionamento antes da publicação oficial. ')+'A cópia solicita aos buscadores que não a indexem. Isso não exige login nem torna o endereço privado.');
-      var staticMode=root.querySelector('[data-opt=public_site_mode]').value==='static',warning=root.querySelector('[data-delivery-warning]');
+      var modeField=root.querySelector('[data-opt=public_site_mode]'),modeStatus=root.querySelector('[data-public-site-status]');
+      var staticMode=(modeField ? modeField.value : (modeStatus ? modeStatus.getAttribute('data-public-site-mode') : ''))==='static',warning=root.querySelector('[data-delivery-warning]');
       warning.hidden=!(staticMode&&(!local||format==='offline'));
       warning.textContent=!local?'Esta instalação apresenta o estático na URL principal. Para manter essa apresentação, escolha Pasta neste servidor. O ZIP não ativa a entrega nesta instalação.':'Para apresentar o estático na URL principal, escolha Links do site ou URL completa.';
       var purpose={production:'site oficial',preview:'demonstração',homologation:'testes'}[environment];
       put('[data-delivery-summary]',(local?'Ao converter, os arquivos serão gravados '+(path.value.trim()?'na pasta '+path.value.trim()+'. ':'na pasta que você informar. '):'Ao converter, será gerado um ZIP para baixar. ')+'Finalidade: '+purpose+'. '+(local?'Verifique a pasta e salve a configuração antes de converter.':'Salve a configuração antes de converter.'));
     }
-    ['delivery_method','destination_url_type','destination_environment','public_site_mode'].forEach(function(key){root.querySelector('[data-opt="'+key+'"]').addEventListener('change',explainDelivery);});
+    ['delivery_method','destination_url_type','destination_environment','public_site_mode'].forEach(function(key){var field=root.querySelector('[data-opt="'+key+'"]');if(field)field.addEventListener('change',explainDelivery);});
     path.addEventListener('change',explainDelivery);
     explainDelivery();
     var pathRevision=0, destinationResult=root.querySelector('[data-destination-result]'), destinationValid=root.querySelector('[data-destination-valid]');

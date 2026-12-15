@@ -724,7 +724,7 @@ class Admin_Controller
                         <div class="gamb-callout gamb-project-mode">
                             <h3>Conteúdo na URL principal da instalação</h3>
                             <p>Endereço da origem <a href="<?php echo esc_url(home_url('/')); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html(home_url('/')); ?></a></p>
-                            <p data-public-site-status><?php echo esc_html(Publication_View::status()['message']); ?></p>
+                            <p data-public-site-status data-public-site-mode="<?php echo esc_attr($options['public_site_mode']); ?>"><?php echo esc_html(Publication_View::status()['message']); ?></p>
                             <?php if ($options['public_site_mode'] === 'wordpress'): ?><button type="button" class="button" data-activate-static>Ativar entrega estática na URL principal</button><?php endif; ?>
                             <p class="gamb-help">A URL principal usa a entrega local validada para o endereço da origem. O destino da próxima exportação pode ser configurado abaixo.</p>
                             <?php if (Publication_Destination::last_valid_configuration()): ?><button type="button" class="button" data-restore-settings>Restaurar configuração da última entrega completa</button><?php endif; ?>
