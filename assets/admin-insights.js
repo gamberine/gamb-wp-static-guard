@@ -11,7 +11,15 @@
       if(!rows.length)box.appendChild(node('li',empty));
       rows.forEach(function(row){
         var li=node('li'), heading=row.label||row.id||'Informação';
-        li.appendChild(node('strong',(row.category?row.category+' · ':'')+heading));
+        if (selector === '[data-installation-checks]') {
+          var tone = ['ok','warning','error'].indexOf(row.status) >= 0 ? row.status : 'info';
+          var header = node('div', undefined, 'gamb-diagnostic-heading');
+          header.appendChild(node('strong', row.category || 'Diagnóstico'));
+          header.appendChild(node('span', heading, 'gamb-diagnostic-tag gamb-diagnostic-tag--' + tone));
+          li.appendChild(header);
+        } else {
+          li.appendChild(node('strong',(row.category?row.category+' · ':'')+heading));
+        }
         li.appendChild(node('p',row.message||row.description||''));
         if(row.how_to_fix)li.appendChild(node('p',row.how_to_fix));
         if(row.field&&row.status!=='ok'){

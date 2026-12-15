@@ -930,3 +930,24 @@
     border-color: currentColor;
 }
 .gamb-admin .gamb-directory-actions .button:not(:disabled):hover { background: #f1f5f9; }
+
+/* Uma etiqueta textual em cada item do Diagnóstico da instalação. */
+[data-installation-checks] .gamb-diagnostic-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem .65rem;
+}
+[data-installation-checks] .gamb-diagnostic-tag {
+    display: inline-block;
+    padding: .15rem .5rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    font-size: .8125rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+[data-installation-checks] .gamb-diagnostic-tag--ok { color: #14532d; background: #dcfce7; }
+[data-installation-checks] .gamb-diagnostic-tag--warning { color: #713f12; background: #fef3c7; }
+[data-installation-checks] .gamb-diagnostic-tag--error { color: #881337; background: #ffe4e6; }
+[data-installation-checks] .gamb-diagnostic-tag--info { color: #1e3a8a; background: #dbeafe; }
