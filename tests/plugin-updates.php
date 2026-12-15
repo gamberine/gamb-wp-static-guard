@@ -10,6 +10,12 @@ define('GAMB_STATIC_WP_URL', 'https://example.test/plugins/gamb-wp-static-guard'
 define('GAMB_GITHUB_REPOSITORY', 'gamberine/gamb-wp-static-guard');
 define('MINUTE_IN_SECONDS', 60);
 define('HOUR_IN_SECONDS', 3600);
+// Neste teste isolado o WordPress não carrega wp-includes/compat.php.
+if (!function_exists('str_starts_with')) {
+    function str_starts_with(string $haystack, string $needle): bool {
+        return $needle === '' || strpos($haystack, $needle) === 0;
+    }
+}
 function expect($ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function current_user_can($capability) { return ($capability === 'update_plugins' && $GLOBALS['allow']) || ($capability === 'manage_options' && !empty($GLOBALS['manage'])); }
 function is_multisite() { return false; }
