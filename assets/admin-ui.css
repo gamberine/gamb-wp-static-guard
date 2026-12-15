@@ -849,18 +849,27 @@
     flex-wrap: wrap;
     gap: 6px 12px;
 }
-.gamb-token-status { gap: 4px; }
+.gamb-token-status { flex: 0 0 auto; flex-wrap: nowrap; gap: 4px; white-space: nowrap; }
+
+#panel-updates { container: gamb-updates / inline-size; }
+#panel-updates .gamb-github-update-grid { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+@media (max-width: 900px) {
+    #panel-updates .gamb-github-update-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@container gamb-updates (max-width: 640px) {
+    #panel-updates .gamb-github-update-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .gamb-token-status .gamb-badge[data-tone=success] {
     color: #166534;
     border-color: #93c5a3;
     background: #eef9f0;
 }
-.gamb-token-controls { display: flex; align-items: center; gap: 8px; }
+.gamb-token-controls { display: flex; flex-wrap: nowrap; align-items: center; gap: clamp(4px, 1.5vw, 8px); }
 .gamb-token-controls #gamb-github-token {
     width: 12rem;
     min-width: 0;
     min-height: 40px;
-    flex: 0 1 12rem;
+    flex: 1 1 12rem;
     margin: 0;
 }
 .gamb-token-controls #gamb-github-token::placeholder { color: #526273; letter-spacing: .04em; }

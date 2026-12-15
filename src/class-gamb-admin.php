@@ -862,13 +862,12 @@ class Admin_Controller
                         <p>As versões são consultadas no GitHub Releases. A instalação e a ativação das atualizações automáticas utilizam os controles nativos do WordPress.</p>
                         <p class="gamb-update-status" role="status" aria-live="polite">
                             <span data-update-status>Instalada: <?php echo esc_html(GAMB_STATIC_WP_VERSION); ?>.</span>
-                            <span class="gamb-token-status">Token: <span class="gamb-badge" data-token-badge data-tone="<?php echo $token['token_configured'] ? 'success' : 'neutral'; ?>"><?php echo $token['token_configured'] ? 'configurado' : 'não configurado'; ?></span></span>
                         </p>
                         <div class="gamb-action-row">
                         <button type="button" class="button" data-check-updates>Verificar atualizações agora</button>
                         <a class="button" href="<?php echo esc_url(admin_url('plugins.php')); ?>">Gerenciar atualizações no WordPress</a>
                         </div>
-                        <div class="gamb-form-grid">
+                        <div class="gamb-form-grid gamb-github-update-grid">
                         <div><?php $this->input('github_update_repository', 'Repositório GitHub no formato owner/repo', $options); ?>
                         <p class="gamb-help">O identificador owner/repo indica onde consultar as releases.</p></div>
                         <div>
@@ -880,6 +879,7 @@ class Admin_Controller
                             <button type="button" class="button gamb-button-danger gamb-token-remove" data-remove-github-token aria-label="Remover token salvo" title="Remover token salvo" <?php disabled(! $token['token_configured'] || $token['token_locked']); ?>>
                                 <span class="dashicons dashicons-trash" aria-hidden="true"></span>
                             </button>
+                            <span class="gamb-token-status" role="status">Token: <span class="gamb-badge" data-token-badge data-tone="<?php echo $token['token_configured'] ? 'success' : 'neutral'; ?>"><?php echo $token['token_configured'] ? 'configurado' : 'não configurado'; ?></span></span>
                         </div>
                         <p id="gamb-github-token-help" class="gamb-help"><?php if (defined('GAMB_GITHUB_TOKEN')) : ?>Credencial gerenciada no servidor por <code>GAMB_GITHUB_TOKEN</code>.<?php else : ?>Para adicionar, preencha o campo e salve. Para trocar, remova o token atual primeiro.<?php endif; ?></p>
                         </div></div>
