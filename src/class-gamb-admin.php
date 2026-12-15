@@ -883,7 +883,7 @@ class Admin_Controller
                             </button>
                             <span class="gamb-token-status" role="status">Token: <span class="gamb-badge" data-token-badge data-tone="<?php echo $token['token_configured'] ? 'success' : 'neutral'; ?>"><?php echo $token['token_configured'] ? 'configurado' : 'não configurado'; ?></span></span>
                         </div>
-                        <p id="gamb-github-token-help" class="gamb-help"><?php if (defined('GAMB_GITHUB_TOKEN')) : ?>Credencial gerenciada no servidor por <code>GAMB_GITHUB_TOKEN</code>.<?php else : ?>Para adicionar, preencha o campo e salve. Para trocar, remova o token atual primeiro.<?php endif; ?></p>
+                        <p id="gamb-github-token-help" class="gamb-help"><?php if (defined('GAMB_GITHUB_TOKEN')) : ?>Credencial gerenciada no servidor por <code>GAMB_GITHUB_TOKEN</code>.<?php else : ?>Para adicionar, preencha o campo e salve. Para trocar, remova o token.<?php endif; ?></p>
                         </div></div>
                     </section>
                     <section class="gamb-panel" id="panel-audit" data-settings-panel hidden>
