@@ -125,6 +125,16 @@ if (!function_exists('current_user_can')) {
         ExportProgress::execute($request($job['id'],'resume'),'export',static function(){ExportProgress::phase('export',3,6,1,2,'Processando unidade.');return array('success'=>true);});
         expect(ExportProgress::snapshot()['status']==='success','Concluir a operação controlada.');
         expect(is_wp_error(ExportProgress::control($request($job['id'],'pause'))),'Recusar pausa após conclusão.');
+        $queued = ExportProgress::create('diagnostics');
+        expect(ExportProgress::control($request($queued['id'],'cancel'))['status']==='cancelled','Cancelar execução reservada antes do worker iniciar.');
+        expect(is_wp_error(ExportProgress::execute($request($queued['id'],'cancel'),'diagnostics',static fn()=>array('success'=>true))),'Pedido cancelado não inicia novamente com o mesmo identificador.');
+        ExportProgress::execute(null, 'diagnostics', static function () {
+            $state = ExportProgress::snapshot();
+            update_option(ExportProgress::CONTROL_OPTION, array('id'=>$state['id'], 'action'=>'cancel'), false);
+            ExportProgress::checkpoint(true);
+            throw new RuntimeException('A execução cancelada não deve chegar à gravação.');
+        });
+        expect(ExportProgress::snapshot()['status']==='cancelled'&&!get_option(ExportProgress::CONTROL_OPTION), 'Cancelar em ponto seguro e limpar o comando concluído.');
     } finally {
         $GLOBALS['fixture_options']=$saved; $GLOBALS['fixture_user']=$user; unset($GLOBALS['fixture_manage_options']);
         foreach($settings as $key=>$value){$options->set($key,$value);}

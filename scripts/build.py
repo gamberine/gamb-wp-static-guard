@@ -8,7 +8,7 @@ import zipfile
 
 root = Path(__file__).resolve().parents[1]
 subprocess.run([sys.executable, str(root / "scripts/sync-release-docs.py")], check=True)
-version = re.search(r"Version:\s*([\d.]+)", (root / "gamb-wp-static-guard.php").read_text(encoding="utf-8")).group(1)
+version = re.search(r"Version:\s*(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)", (root / "gamb-wp-static-guard.php").read_text(encoding="utf-8")).group(1)
 logo = root / "assets/gamb-wp-static-guard-logo.svg"
 current_logo = logo.read_text(encoding="utf-8")
 versioned_logo, count = re.subn(

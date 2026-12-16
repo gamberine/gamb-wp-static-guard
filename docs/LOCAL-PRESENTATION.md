@@ -1,6 +1,6 @@
 # Endereço local e escolha da apresentação
 
-Em **Destino e endereços**, **Usar endereço local do projeto** preenche protocolo, host, caminho e formato a partir da URL principal do WordPress. A ação apenas preenche os campos; é preciso salvar. Não edita `home`, `siteurl`, hosts, DNS, Apache, `.htaccess` da origem ou outros projetos.
+Em **Destino e endereços**, desative **URL personalizada** para salvar o endereço padrão do WordPress. Para exportar para outro endereço, ative o controle, informe a URL completa e confirme a mudança. Depois confirme o destino.
 
 **O que abrir na URL principal do projeto** oferece:
 
@@ -9,8 +9,8 @@ Em **Destino e endereços**, **Usar endereço local do projeto** preenche protoc
 
 O segundo modo não converte a instalação em um host sem PHP: a requisição passa pela inicialização do WordPress para entregar os arquivos. Para um servidor totalmente estático, use o pacote/diretório em um host separado. Nenhuma alteração global de Laragon é necessária para esta apresentação local.
 
-Após trocar URL ou ambiente, execute uma publicação completa. O identificador privado `.gamb-static-publication.json` associa o manifesto ao destino/ambiente; sem uma entrega correspondente o modo estático informa indisponibilidade temporária (503), preservando o admin. Isso impede apresentar silenciosamente uma exportação feita para outro endereço. Alternar a apresentação de uma entrega já válida não exige nova exportação e não altera seus arquivos.
+Conclua uma publicação completa na pasta local e use **Ativar entrega estática na URL principal**. O identificador privado da entrega associa os arquivos ao endereço e ao ambiente. A URL principal usa sua última entrega validada enquanto você edita outro destino. Para exportar para outro endereço ou ambiente, use uma pasta própria ou ZIP.
 
 As respostas de arquivos usam os tipos MIME e os headers de publicação já definidos pelo plugin, respeitando preview/homologação e HTTPS. Não há reprocessamento dos bytes de CSS/JS/HTML, preservando a integridade SRI. Somente GET/HEAD são aceitos; caminhos ocultos, travessia, links simbólicos, arquivos não registrados, backups e código de servidor não são entregues por este fluxo. Rotas ausentes usam o 404 exportado, mantendo status 404.
 
-Para reverter, selecione **WordPress** e salve. A pasta da publicação e o conteúdo editorial não são removidos.
+Use **Acesso privado** para conferir o WordPress original. **Restaurar configuração da última entrega completa** recupera os ajustes registrados para retomar a publicação.

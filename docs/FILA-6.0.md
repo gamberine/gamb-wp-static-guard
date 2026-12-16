@@ -1,14 +1,14 @@
 # Fila da futura versão 6.0
 
-Atualizado em 09/12/2026. O usuário solicitou a limpeza das branches e dos PRs pendentes e informou que ainda enviará outras alterações. A versão 6.0 deve ser gerada somente após o encerramento dessa fila.
+Atualizado em 16/12/2026. A fila incorpora a base estável 5.6.8 e segue aberta para novas alterações. A publicação da 6.0 depende do encerramento da fila.
 
 ## Bases de trabalho
 
-- `main`: linha estável da 5.6.5, com o registro do backup e a correção do limite da fixture oficial de testes. O PR #36 foi integrado em `2e06a2fd35afa35e0e895f2fac4ce6099c0a7751`.
+- `main`: linha estável 5.6.8 no commit `3a81fce`, resultado do PR #40.
 - `develop/6.0`: consolidação das alterações funcionais e de documentação da futura versão. Novas tarefas dessa fila devem partir desta branch e retornar a ela após validação.
 - `v5.6.5` e `bkup/5.6.5-producao-2026-12-09`: preservam o commit aprovado em produção, `4208273674ec29b19331896607784f7ba2c1d4f2`.
 
-Nenhuma release 6.0 foi criada nesta tarefa. A versão dos metadados ainda identifica a última referência publicada; os artefatos de teste da branch de desenvolvimento não devem substituir o ZIP original 5.6.5. Ao encerrar a fila, alinhar os metadados, changelog e manual à nova versão antes de empacotar e publicar uma nova etiqueta.
+Os metadados da fila identificam o pacote de desenvolvimento 6.0.0. A release pública da linha estável continua sendo a 5.6.8. Ao encerrar a fila, confira a versão, o changelog e o manual antes de empacotar e publicar a nova etiqueta.
 
 ## Consolidação dos PRs
 

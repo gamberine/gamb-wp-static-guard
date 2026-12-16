@@ -9,7 +9,7 @@ Extensão para WordPress destinada à geração de sites estáticos, à publica�
 ## Manual de uso
 
 - [Manual interativo no repositório](https://github.com/gamberine/gamb-wp-static-guard/blob/main/assets/docs/manual.html)
-- [Notas e pacotes da versão](https://github.com/gamberine/gamb-wp-static-guard/releases/tag/v5.6.2.3)
+- [Notas e pacotes da versão](https://github.com/gamberine/gamb-wp-static-guard/releases/tag/v5.6.8)
 
 A fonte oficial do [manual interativo](assets/docs/manual.html) fica neste repositório e acompanha o pacote do plugin. Na instalação, acesse `ajuda/publicacao-estatica/`, relativa à URL principal do site, ou o botão **Manual** do painel.
 

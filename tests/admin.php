@@ -9,11 +9,12 @@ use GambWPStaticGuard\Installation_Checks as Installation;
 use GambWPStaticGuard\Gamb_Static_Auditor as Audit;
 
 $saved_options = $GLOBALS['fixture_options'];
-$good = array('version'=>GAMB_STATIC_WP_VERSION, 'checked_at'=>'2026-11-23', 'checks'=>array(
+$signature = Installation::configuration_signature();
+$good = array('version'=>GAMB_STATIC_WP_VERSION, 'configuration'=>$signature, 'checked_at'=>'2026-11-23', 'checks'=>array(
     array('id'=>'html_parser','status'=>'ok'), array('id'=>'crypto','status'=>'ok'),
     array('id'=>'dependencies','status'=>'ok'), array('id'=>'zip','status'=>'ok'),
 ));
-$approved = array('version'=>GAMB_STATIC_WP_VERSION,'checked_at'=>'2026-11-23','success'=>true,'documents'=>22,'findings'=>array());
+$approved = array('version'=>GAMB_STATIC_WP_VERSION,'configuration'=>$signature,'checked_at'=>'2026-11-23','success'=>true,'documents'=>22,'findings'=>array());
 $cases = array(
     array('Sem diagnóstico',array(),array(),false,'neutral','neutral'),
     array('Diagnóstico e auditoria aprovados',$good,$approved,false,'success','success'),

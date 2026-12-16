@@ -3,7 +3,7 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../assets/admi
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function fixture(review=false,pluginState={paused:false,can_toggle:true,message:"Ativo"},shortcodeData=null){
   const nodes={},calls=[],responses=[],events={},all=[];let busy=false,confirmed=false,reloads=0,ui;
-  function element(props={}){const e=Object.assign({dataset:{},listeners:{},attributes:{},children:[],value:'',type:'text',disabled:false,hidden:false,textContent:'',readOnly:false,
+  function element(props={}){const e=Object.assign({dataset:{},listeners:{},attributes:{},children:[],value:'',type:'text',disabled:false,hidden:false,textContent:'',readOnly:false,classList:{contains:()=>false},
     appendChild(child){this.children.push(child);return child;},
     addEventListener(k,f){(this.listeners[k]??=[]).push(f);},setAttribute(k,v){this.attributes[k]=v;},setCustomValidity(v){this.validityMessage=v;},reportValidity(){return !this.validityMessage;},focus(){this.focused=true;},
     dispatchEvent(event){for(const f of this.listeners[event.type]||[])f(event);if(event.bubbles)root.dispatchEvent(event);}},props);return e;}
@@ -21,7 +21,7 @@ function fixture(review=false,pluginState={paused:false,can_toggle:true,message:
   if(shortcodeField)all.push(shortcodeField);
   const save=element(),exportButton=element(),panel=element(),mode=element(),plugin=element({dataset:{canActivate:"true"}});
   Object.assign(nodes,{'[data-public-url]':url,'[data-use-project-url]':mode,'[data-plugin-toggle]':plugin,'#panel-settings':panel,'[data-opt=github_update_token]':token,'[data-tab=settings]':element(),'[data-blocking-label="local_dir"]':pathLabel,'[data-blocking-label="generate_404"]':requiredLabel});
-  for(const s of ['[data-settings-status]','[data-settings-footer]','[data-destination-review]','[data-plugin-label]','[data-public-url-mode]','[data-public-url-message]','[data-plugin-message]'])nodes[s]=element();
+  for(const s of ['[data-settings-status]','[data-settings-footer]','[data-destination-review]','[data-plugin-label]','[data-public-url-mode]','[data-public-url-message]','[data-plugin-message]','[data-activate-static]','[data-restore-settings]','[data-public-site-status]'])nodes[s]=element();
   const root={dataset:{},listeners:{},querySelector(s){if(s==='[data-shortcode-picker]')return picker;if(s==='[data-opt="audit_unresolved_shortcodes"]')return shortcodeField;if(s==='.gamb-panel:not([hidden])[data-settings-panel]')return panel.hidden?null:panel;assert(nodes[s],'Seletor ausente: '+s);return nodes[s];},
     querySelectorAll(s){if(s==='[data-opt],.gamb-pt-checkbox,[data-public-url]')return all;if(s==='.gamb-save-settings-btn')return [save];if(s==='.gamb-run-export-btn')return [exportButton];if(s==='[data-blocking-option]')return [path,required];if(s==='.gamb-pt-checkbox:checked')return pt.checked?[pt]:[];throw Error(s);},
     addEventListener(k,f){(this.listeners[k]??=[]).push(f);},dispatchEvent(event){for(const f of this.listeners[event.type]||[])f(event);}};
@@ -62,7 +62,9 @@ function fixture(review=false,pluginState={paused:false,can_toggle:true,message:
   f.confirm(true);f.responses.push({url:f.url.value,custom:true,default_url:f.url.value,destination_review_required:false});await f.click(f.mode);assert.equal(f.url.readOnly,false);assert.equal(f.mode.attributes['aria-checked'],'true');
   f.field.checked=true;f.change();f.url.value='https://other.example.org/';f.responses.push({url:f.url.value,custom:true,default_url:'https://example.test/site/',destination_review_required:true});f.url.dispatchEvent({type:'change',bubbles:true});await flush();assert.equal(f.ui.isDirty(),true,'Autosave da URL preserva outras edições pendentes.');assert.equal(f.calls.at(-1).route,'public-url');assert(!('use_search' in f.calls.at(-1).payload));
   f.responses.push({destination_review_required:false});await f.click(f.save);assert.equal(f.ui.isDirty(),false);
-  f.url.value='https://failure.example.org/';f.responses.push(new Error('Falha controlada'));f.url.dispatchEvent({type:'change',bubbles:true});await flush();assert.equal(f.ui.isDirty(),true);assert.match(f.nodes['[data-public-url-message]'].textContent,/Falha controlada/);assert.equal(f.save.disabled,false);
+  f.url.value='https://failure.example.org/';f.responses.push(new Error('Falha controlada'));f.url.dispatchEvent({type:'change',bubbles:true});await flush();assert.equal(f.ui.isDirty(),true);assert.match(f.nodes['[data-public-url-message]'].textContent,/Falha controlada/);assert.equal(f.save.disabled,true);
+  f.path.value='/recovery';f.change(f.path);f.responses.push({destination_review_required:true});await f.click(f.save);
+  assert.equal(f.calls.at(-1).payload.local_dir,'/recovery');assert.equal(f.calls.at(-1).payload._destination_reviewed,false);assert(!('public_url' in f.calls.at(-1).payload));assert.equal(f.ui.isDirty(),true);
   f.confirm(false);f.url.dispatchEvent({type:'change',bubbles:true});await flush();assert.equal(f.url.value,'https://other.example.org/');assert.equal(f.ui.isDirty(),false);
   const previous=f.calls.length;await f.click(f.plugin);assert.equal(f.calls.length,previous,'Cancelar pausa preserva estado.');f.confirm(true);f.responses.push({paused:true,can_toggle:true,message:'Pausado'});await f.click(f.plugin);assert.equal(f.calls.at(-1).payload.confirmed,true);assert.equal(f.calls.at(-1).payload.paused,true);assert.equal(f.plugin.attributes['aria-checked'],'false');assert.equal(f.reloads(),1);
   const pending=fixture(false,{paused:false,can_toggle:false,message:'Aguardando primeira publicação'});pending.confirm(true);
@@ -74,5 +76,7 @@ function fixture(review=false,pluginState={paused:false,can_toggle:true,message:
   legacy.responses.push({paused:false,can_toggle:false,message:'Aguardando primeira publicação'});await legacy.click(legacy.plugin);
   assert.equal(legacy.calls.at(-1).payload.paused,false);assert.equal(legacy.plugin.disabled,true);assert.equal(legacy.exportButton.disabled,false);
   const first=fixture(true);assert.equal(first.ui.canExport(),false);assert.equal(first.save.disabled,false);assert.match(first.save.textContent,/Confirmar destino/);first.responses.push({destination_review_required:false});await first.click(first.save);assert.equal(first.calls[0].payload._destination_reviewed,true);assert.equal(first.ui.canExport(),true);
+  first.confirm(true);first.responses.push(new Error('Entrega ainda indisponível'));await first.click(first.nodes['[data-activate-static]']);assert.equal(first.calls.at(-1).payload.public_site_mode,'static');assert.match(first.nodes['[data-public-site-status]'].textContent,/indisponível/);
+  first.responses.push({success:true});await first.click(first.nodes['[data-restore-settings]']);assert.equal(first.calls.at(-1).route,'settings/restore');assert.equal(first.reloads(),1);
   console.log('Alterações pendentes, autosave isolado, cancelamento, falha, edição concorrente, confirmação de destino e pausa aprovados.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

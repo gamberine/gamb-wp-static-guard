@@ -2,15 +2,56 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
-## 6.0.0 - 09/12/2026
+## 6.0.0 - 16/12/2026
 
 - Inventário de páginas e recursos com referências HTML, srcset, CSS, SVG e atributos data-* declarados; aliases /v/ passam a arquivos estáticos com extensão, sem substituição cega de JavaScript ou navegação externa.
 - Geração bloqueia recursos obrigatórios ausentes, conteúdo incompatível com o tipo esperado e dependências externas não autorizadas; exclui arquivos privados e preserva a entrega anterior em falhas de geração ou cópia local.
 - Conector gera e valida somente o pacote, sem publicar, alterar roteamento, marcar publicação ou enviar notificações; exportações preservam a política existente do servidor.
 - Busca exige montagem ou configuração explícita, valida índice e escopo público, resolve resultados relativos ao índice e apresenta dados como texto; metadados sociais existentes acompanham o destino e SRI usa os bytes finais.
-- Diagnóstico identifica página, elemento, evidência e severidade, separa impedimentos, avisos e revisão editorial e informa dependências e inline para CSP, sem corrigir automaticamente IDs, ARIA, alt ou textos de terceiros.
+- Diagnóstico identifica página, elemento, evidência e severidade, separa impedimentos, avisos e revisão editorial e informa dependências e inline para CSP, sem inventar conteúdo editorial para campos de acessibilidade.
 - Espera por entrega válida e erros públicos usam o modelo de erro ou uma página funcional do tema, substituem o conteúdo principal e preservam 403, 404 e 503 reais; recursos e API não recebem páginas HTML como sucesso.
 - Manual público e apresentação sincronizados pelo changelog, com validação em duas fixtures independentes e sem incorporar conteúdo ou configuração de instalações reais.
+- Integra a base estável 5.6.8, com a consulta de atualizações, a recuperação persistente da entrega local, o transporte HTTPS e a auditoria do HTML.
+
+## 5.6.8 - 16/12/2026
+
+- Mostra a versão instalada e a versão estável do GitHub com comparação semântica no painel. O status da credencial aparece junto dos controles do token.
+- Permite buscar atualizações na lista de plugins do WordPress e mostra a ação de instalação quando há uma release mais recente e o usuário tem permissão.
+- Corrige a inicialização da conversão, indica a gravidade de cada item do diagnóstico e reforça a sanitização e a auditoria do HTML exportado.
+- Usa autoridades certificadoras confiáveis na captura HTTPS, aceita transporte local com prova autenticada nas configurações previstas e atualiza o MU-plugin de proteção da origem.
+
+## 5.6.8-rc.4 - 15/12/2026
+
+- Exibe a gravidade de cada item do diagnóstico em uma etiqueta independente da categoria.
+
+## 5.6.8-rc.3 - 15/12/2026
+
+- Evita erro de JavaScript quando o controle antigo de apresentacao da origem nao existe, preservando os avisos e a inicializacao do botao de conversao.
+
+## 5.6.8-rc.2 - 14/12/2026
+
+- Corrige definitivamente a exibição do botão “⟳ Buscar atualizações” ao lado da versão em Plugins instalados (prioridade 20, pasta realmente instalada via `GAMB_STATIC_WP_FILE`, suporte a administradores mesmo quando `update_plugins` está bloqueado, `data-ajax-url` explícito e exibição imediata de “Atualizar agora” quando há release estável mais recente em cache).
+- Resolve `cURL 60` e impedimentos de captura da origem sem nunca desabilitar verificação TLS: `TLS_Trust` consulta automaticamente CAs oficiais do sistema operacional (`GAMB_CA_BUNDLE`, `curl.cainfo`, `openssl.cafile`, `SSL_CERT_FILE`, `/etc/ssl/certs/ca-certificates.crt`, etc.) com `VERIFYPEER=true` e `VERIFYHOST=2`, e `Origin_Transport` realiza loopback local autenticado em `127.0.0.1` exigindo prova criptográfica HMAC-SHA256 por requisição (`X-Gamb-Static-Proof`) quando a origem está atrás de proxy reverso TLS com CA institucional ausente no container.
+- Reforça sanitização e auditoria HTML5/WCAG/segurança: elimina barras de fechamento legadas em tags void (`<link>`, `<meta>`), remove comentários internos de CSS inline preservando avisos de licença, corrige `aria-labelledby`/`aria-describedby` com múltiplos IDs, deduplica IDs e garante `lang` e `alt` no DOM, endurece `base-uri 'none'` na CSP estática e bloqueia no auditor esquemas `javascript:`/`vbscript:`, `target="_blank"` sem `noopener`, IDs duplicados, `<html>` sem `lang` e `<img>` sem `alt`.
+- Atualiza automaticamente o MU-plugin `gamb-static-origin-shield.php` ao atualizar o plugin e reconhece instalações em qualquer nome de pasta.
+- Atualiza e corrige a codificação do manual público (`assets/docs/manual.html`).
+
+## 5.6.8-rc.1 - 14/12/2026
+
+- Adiciona “⟳ Buscar atualizações” ao lado da versão na lista de plugins, sem iniciar a instalação nem alterar as atualizações automáticas. A ação usa a pasta realmente instalada e continua disponível para administradores quando o WordPress permite consultar, mas não instalar.
+
+## 5.6.7 - 14/12/2026
+
+- Permite salvar os ajustes da publicação durante a correção de impedimentos. A ativação na URL principal usa a entrega validada para aquele endereço.
+- Encerra operações interrompidas, limita a espera HTTP do painel e oferece cancelamento, limpeza do processamento e restauração dos ajustes da última entrega completa.
+- Indica a origem do erro, abre o campo correspondente e solicita novo diagnóstico após alterações relevantes.
+- Recupera os arquivos gerenciados anteriores se a gravação da entrega local falhar.
+
+## 5.6.6 - 09/12/2026
+
+- Unifica o HSTS da origem HTTPS, do Apache e do arquivo `_headers` com `max-age=31536000; includeSubDomains`, corrigindo a pol?tica permissiva identificada pelo scanner. Preserva a emiss?o HTTPS da origem e do Apache, sem adicionar `preload`.
+- A auditoria defensiva sinaliza a aus?ncia de `includeSubDomains`, dura??o insuficiente e diretivas semelhantes ou malformadas, em vez de aprovar somente o prazo.
+- Documenta a necessidade de reexportar entregas existentes e conferir o cabe?alho efetivo no servidor, CDN ou proxy. N?o altera automaticamente sites publicados nem configura??es de infraestrutura.
 
 ## 5.6.5 - 04/12/2026
 

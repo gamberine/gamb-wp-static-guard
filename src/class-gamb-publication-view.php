@@ -6,6 +6,8 @@ if (!defined('ABSPATH')) { exit; }
 /** Optional presentation at the source URL, without Apache, hosts or DNS changes. */
 final class Publication_View {
     public const RECEIPT='.gamb-static-publication.json';
+    public const ACTIVE_OPTION = 'gamb_static_guard_active_root_delivery';
+    private const DELIVERY_FIELDS = array('delivery_method', 'local_dir', 'destination_host', 'destination_scheme', 'relative_path', 'destination_url_type', 'destination_environment');
     public static function register(): void { add_action('init',array(__CLASS__,'serve'),-10000); }
     public static function settings_error(array $settings): ?string {
         if(($settings['public_site_mode']??'wordpress')!=='static')return null;
@@ -15,17 +17,53 @@ final class Publication_View {
         try { $base = Static_Engine::resolve_public_base($settings); }
         catch (\RuntimeException $error) { return $error->getMessage(); }
         if(class_exists(Origin_Context::class)&&Origin_Context::parent_domain($home,$base))return 'A instalação em subdomínio não pode apontar para o domínio principal.';
-        if(Destination_Audit::base($base)!==$home)return 'Para apresentar o estático na raiz, use a URL principal do projeto como destino. Desligue URL personalizada e confirme o endereço padrão.';
+        if(Destination_Audit::base($base)!==$home)return 'A ativação na URL principal exige uma entrega validada nesse mesmo endereço.';
         if(($settings['destination_url_type']??'')==='offline')return 'Use endereços relativos ao domínio ou absolutos para apresentar o estático na raiz.';
         return null;
     }
+    /** Keep serving the validated root delivery while a different destination is being configured. */
+    public static function active_options(): array {
+        $settings = Options::instance()->get_all();
+        $active = get_option(self::ACTIVE_OPTION, array());
+        return ($settings['public_site_mode'] ?? '') === 'static' && is_array($active)
+            ? array_replace($settings, array_intersect_key($active, array_flip(self::DELIVERY_FIELDS)))
+            : $settings;
+    }
+    public static function remember(array $settings): void {
+        if (($settings['public_site_mode'] ?? '') === 'static' && self::status($settings)['ready']) {
+            update_option(self::ACTIVE_OPTION, array_intersect_key($settings, array_flip(self::DELIVERY_FIELDS)), false);
+        }
+    }
+    public static function remember_existing(): void {
+        if (!get_option(self::ACTIVE_OPTION, false)) { self::remember(Options::instance()->get_all()); }
+    }
+    public static function delivery_conflict(array $settings, string $destination): bool {
+        $active = self::active_options();
+        if (($active['public_site_mode'] ?? '') !== 'static' || empty($active['local_dir'])) { return false; }
+        if (!get_option(self::ACTIVE_OPTION, false) && !self::status($active)['ready']) { return false; }
+        $first = trailingslashit(wp_normalize_path($active['local_dir']));
+        $second = trailingslashit(wp_normalize_path($destination));
+        if (DIRECTORY_SEPARATOR === '\\') { $first = strtolower($first); $second = strtolower($second); }
+        if ($first === $second) {
+            $settings['public_site_mode'] = 'static';
+            return self::settings_error($settings) !== null || $active['destination_environment'] !== $settings['destination_environment'];
+        }
+        return str_starts_with($first, $second) || str_starts_with($second, $first);
+    }
+    private static function readable_directory($value) {
+        $result = Publication_Destination::inspect($value);
+        if (is_wp_error($result)) { return $result; }
+        return $result['exists'] && is_readable($result['path'])
+            ? $result['path']
+            : new \WP_Error('invalid_local', 'A pasta da entrega não está disponível para leitura.');
+    }
     public static function status(?array $settings = null): array {
-        $o=$settings??Options::instance()->get_all();$mode=$o['public_site_mode']??'wordpress';
+        $o=$settings??self::active_options();$mode=$o['public_site_mode']??'wordpress';
         $result=array('mode'=>$mode,'ready'=>false,'url'=>home_url('/'),'message'=>'A URL principal apresenta o WordPress.');
         if($mode!=='static')return $result;
         $error=self::settings_error($o) ?? self::local_delivery_error($o);
         if($error!==null){$result['message']=$error;return $result;}
-        $root=Publication_Destination::validate($o['local_dir']??'');
+        $root=self::readable_directory($o['local_dir']??'');
         if (is_wp_error($root) || self::file_list($root,$o,$imported)===null) { return $result; }
         $result['ready']=true;
         $result['message']=$imported ? 'A URL principal apresenta uma entrega de recuperação importada. A origem WordPress não foi convertida.' : 'A URL principal apresenta os arquivos estáticos da última entrega. WordPress permanece disponível no admin e na captura assinada.';
@@ -35,7 +73,7 @@ final class Publication_View {
         if (($o['delivery_method']??'')!=='local') return 'O pacote ZIP não confirma publicação no destino.';
         try { $base=Destination_Audit::base(Static_Engine::resolve_public_base($o)); }
         catch (\RuntimeException $error) { return $error->getMessage(); }
-        $root=Publication_Destination::validate($o['local_dir']??'');
+        $root=self::readable_directory($o['local_dir']??'');
         if(is_wp_error($root)) return $root->get_error_message();
         $native = self::native_delivery($root, $base, $o['destination_environment'] ?? 'production');
         if (!is_string($native) || Static_Import::paths($root, $base, $o['destination_environment'] ?? 'production') !== null) { return null; }
@@ -96,16 +134,18 @@ final class Publication_View {
         if(class_exists(Origin_Context::class)&&!Origin_Context::request_home()){self::public_error(404,'Endereço indisponível.',$uri);return;}
         $relative=substr((string)wp_parse_url($uri,PHP_URL_PATH),strlen(trailingslashit($homePath)));
         if(preg_match('~^(?:wp-admin|wp-json|monitor-version|wp-login\.php|wp-cron\.php|xmlrpc\.php|wp-signup\.php|wp-activate\.php)(?:/|$)~i',$relative))return;
-        $status=self::status();
+        $settings=self::active_options();
+        $status=self::status($settings);
         if(!$status['ready']){if(self::waiting_asset($uri,$homePath))return;self::public_error(503,'Publicação estática aguardando entrega válida. O painel administrativo permanece disponível.',$uri);return;}
-        $root=Publication_Destination::validate(Options::instance()->get('local_dir',''));
-        $manifest = self::file_list($root, Options::instance()->get_all(), $imported, $profile);
+        $root=self::readable_directory($settings['local_dir']??'');
+        if (is_wp_error($root)) { self::public_error(503,'Aguardando uma publicação válida. Tente novamente em instantes.',$uri);return; }
+        $manifest = self::file_list($root, $settings, $imported, $profile);
         if ($manifest === null) { self::public_error(503,'Aguardando uma publicação válida. Tente novamente em instantes.',$uri);return; }
         $candidate=self::candidate($uri,$homePath,$manifest);if($candidate===null)return;
         if(!in_array($_SERVER['REQUEST_METHOD']??'GET',array('GET','HEAD'),true)){header('Allow: GET, HEAD');self::public_error(405,'Esta página aceita somente leitura.',$uri);return;}
         $file=in_array($candidate['path'],$manifest,true)?self::resolve($root,$candidate['path']):null;
         if(!$file){self::public_error(404,'A página solicitada não foi encontrada.',$uri);return;}
-        self::headers($file?$candidate['status']:404,$file?$candidate['mime']:'text/plain');
+        self::headers($candidate['status'],$candidate['mime'],$settings['destination_environment']??'production');
         if ($imported) { header('Content-Security-Policy: ' . Static_Import::content_policy($profile ?? 'passive')); }
         if(($_SERVER['REQUEST_METHOD']??'GET')==='HEAD')exit;
         if($file){if(class_exists(Origin_Context::class)&&in_array($candidate['mime'],array('text/html','application/json'),true)){echo Origin_Context::map((string)file_get_contents($file));}else{header('Content-Length: '.filesize($file));readfile($file);}}else{echo 'Página não encontrada.';}exit;
@@ -124,7 +164,7 @@ final class Publication_View {
         $info=Gamb_Security_Suite::decrypt_token($matches[1]);
         return $info!==null&&(!isset($matches[2])||strtolower($matches[2])===strtolower(pathinfo($info['disk'],PATHINFO_EXTENSION)));
     }
-    private static function headers(int $status,string $mime): void {
+    private static function headers(int $status,string $mime, ?string $environment = null): void {
         while(ob_get_level()>0){if(!@ob_end_clean())break;}
         status_header($status);header('Content-Type: '.$mime.(str_starts_with($mime,'text/')?'; charset=UTF-8':''));header('X-Content-Type-Options: nosniff');
         header('Cache-Control: public, max-age=0, must-revalidate');header_remove('X-Powered-By');header_remove('Link');
@@ -132,6 +172,6 @@ final class Publication_View {
             $rules=explode("\n\n",Gamb_Security_Suite::get_headers_file_content())[0];
             foreach(explode("\n",$rules)as$rule){if(!preg_match('/^  ([A-Za-z-]+): (.*)$/D',$rule,$m))continue;if($m[1]==='Strict-Transport-Security'&&!is_ssl())continue;$value=$m[2];if(!is_ssl())$value=str_replace('upgrade-insecure-requests; ','',$value);header($m[1].': '.$value);}
         }
-        if(Installation_Checks::preview_destination())header('X-Robots-Tag: noindex, nofollow');
+        if($environment===null ? Installation_Checks::preview_destination() : in_array($environment,array('preview','homologation'),true))header('X-Robots-Tag: noindex, nofollow');
     }
 }

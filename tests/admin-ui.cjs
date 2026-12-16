@@ -18,6 +18,9 @@ assert.doesNotMatch(markup, /data-tab="activity"/, 'Não duplicar o menu na seç
 assert.match(markup, /id="panel-activity"/, 'Preservar o painel e seu identificador');
 assert.match(markup, /class="gamb-sidebox gamb-plugin-control" tabindex="0"[^>]+aria-describedby="gamb-plugin-state-help"/);
 const css=fs.readFileSync(path.join(__dirname,'../assets/admin-ui.css'),'utf8');
+assert.match(markup, /data-process-cancel.*Cancelar.*data-process-clear.*Limpar processamento/);
+assert.match(markup, /data-activate-static/);
+assert.match(markup, /data-restore-settings/);
 assert.match(css, /\.gamb-plugin-control:not\(:hover\):not\(:focus-within\) \[data-plugin-message\]/);
 assert.match(css, /\.gamb-scope-content \.gamb-field-heading\s*\{\s*display: flex;\s*position: absolute;/);
 assert.match(markup, /<summary><span>2\. Guard\/Segurança<\/span><\/summary>/, 'Guard contém os controles, sem duplicar o indicador');
@@ -26,6 +29,65 @@ const clock={window:{gambGuardData:{timezone:'America/Sao_Paulo'}},Intl,Date};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../assets/admin-insights.js'),'utf8'),clock);
 assert.equal(clock.window.gambAdminTime('2026-11-24T01:47:22+00:00'),'23/11/2026, 22:47:22 · America/Sao_Paulo');
 assert.equal(clock.window.gambAdminTime('2026-11-23 22:47:22'),'23/11/2026 22:47:22 · America/Sao_Paulo');
+
+// Failures of the response or the progress request must not keep the form locked.
+(async () => {
+  const failures = [];
+  const progress = {
+    AbortController, busy:false, last:null, detachedId:'', settingsUI:{markPublicationError(){}},
+    local:(label,status,message,percent)=>({label,status,message,percent}),
+    render(state){progress.last=state;},
+    terminal:state=>['success','error','warning','cancelled'].includes(state.status),
+    lock(value){progress.busy=value;},
+    fail(error){failures.push(error.message);},
+    stopWatching(){}, watch(){},
+    publication:async()=>{},
+    operationStatus:async()=>{throw new Error('Sem resposta de progresso');},
+  };
+  vm.createContext(progress);
+  vm.runInContext(source.slice(source.indexOf('    async function task('),source.indexOf('    function load(')),progress);
+  for (const percent of [33,66]) {
+    progress.request=async route=>{
+      if(route==='operations')return {id:'test-'+percent,status:'running',percent};
+      throw new Error('Resposta interrompida em '+percent+'%');
+    };
+    await progress.task('settings','settings',{});
+    assert.equal(progress.busy,false);
+    assert.match(failures.at(-1),new RegExp(String(percent)));
+  }
+  progress.request=async route=>route==='operations'?{id:'retry',status:'queued'}:{success:true};
+  let saved=false;
+  await progress.task('settings','settings',{},()=>{saved=true;});
+  assert.equal(saved,true,'Uma resposta de gravação bem-sucedida independe da consulta de progresso.');
+  assert.equal(progress.busy,false);
+
+  let expire, signal;
+  const transport = vm.createContext({
+    AbortController, config:{nonce:'test'}, routeUrl:x=>x,
+    setTimeout(callback){expire=callback;return 1;}, clearTimeout(){},
+    fetch(url,options){signal=options.signal;return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new Error('abort'))));},
+  });
+  vm.runInContext(source.slice(source.indexOf('    async function request('),source.indexOf('    function lock(')),transport);
+  const timedOut=transport.request('settings',{},20);
+  expire();
+  await assert.rejects(timedOut,/Tempo de resposta/);
+  assert.equal(signal.aborted,true);
+
+  const reloaded = vm.createContext({
+    busy:false, observing:false, detachedId:'', last:null,
+    operationStatus:async()=>({id:'ongoing',status:'running',percent:66}),
+    terminal:state=>state.status==='error',
+    render(state){reloaded.last=state;},
+    lock(value){reloaded.busy=value;},
+    watch(id){reloaded.watched=id;},
+  });
+  vm.runInContext(source.slice(source.indexOf('    function observe('),source.indexOf('    observe();')),reloaded);
+  reloaded.observe();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(reloaded.watched,'ongoing','Recarregar durante a operação retoma a consulta pelo identificador existente.');
+  assert.equal(reloaded.last.percent,66);
+  console.log('Falhas aos 33% e 66%, nova tentativa, reabertura e limite HTTP do painel aprovados.');
+})().catch(error=>{console.error(error);process.exitCode=1;});
 // Pequena fixture DOM: verifica contratos dos controles sem acessar servidor ou backups reais.
 function element(tag) {
   return {tag,children:[],dataset:{},attributes:{},listeners:{},textContent:'',title:'',
@@ -33,7 +95,7 @@ function element(tag) {
     setAttribute(name,value){this.attributes[name]=value;},addEventListener(name,callback){this.listeners[name]=callback;}};
 }
 const nodes={};
-for(const selector of ['[data-publication-badge]','[data-publication-message]','[data-section-badge="static"]','[data-section-badge="guard"]','[data-backup-list]','[data-update-status]','[data-token-badge]','#gamb-github-token','[data-remove-github-token]'])nodes[selector]=element('div');
+for(const selector of ['[data-publication-badge]','[data-publication-message]','[data-section-badge="static"]','[data-section-badge="guard"]','[data-backup-list]','[data-update-status]','[data-installed-version]','[data-github-version]','[data-token-badge]','#gamb-github-token','[data-remove-github-token]'])nodes[selector]=element('div');
 const publication={label:'Atualizado',tone:'success',message:'Entrega registrada.',sections:{static:{label:'Atenção',tone:'warning',message:'Diagnóstico com alerta.'},guard:{label:'Impedimento',tone:'error',message:'Auditoria reprovada.',target:'publication-audit'}}};
 const rows=[{filename:'fixture.sql',created_at:'23/11/2026',size_formatted:'1 MB',download_url:'https://example.test/download?file=fixture.sql'}];
 let confirmations=0,deletions=0,tokenRemovals=0,confirmToken=false;
@@ -50,6 +112,20 @@ for(const name of ['sectionBadges','publication','backups','githubTokenState','r
   assert(line,'Função ausente: '+name);vm.runInContext(line,context);
 }
 (async()=>{
+  for (const [installed,latest,version_order,installedTone,githubTone,pulse] of [
+    ['5.6.8-rc.2','5.6.7',1,'success','error','false'],
+    ['5.6.8-rc.2','5.6.8',-1,'error','success','true'],
+    ['5.6.8','5.6.8',0,'success','success','false'],
+    ['5.6.8',null,null,'neutral','neutral','false'],
+  ]) {
+    context.security({installed,latest,version_order,update_available:version_order===-1});
+    const local=nodes['[data-installed-version]'], remote=nodes['[data-github-version]'];
+    assert.equal(local.textContent,installed);
+    assert.equal(local.dataset.tone,installedTone);
+    assert.equal(remote.dataset.tone,githubTone);
+    assert.equal(remote.dataset.pulse,pulse);
+    assert.equal(nodes['[data-update-status]'].hidden,version_order!==-1);
+  }
   await context.publication();
   assert.equal(nodes['[data-section-badge="static"]'].dataset.tone,'warning');
   assert.equal(nodes['[data-section-badge="guard"]'].textContent,'Impedimento');

@@ -77,6 +77,8 @@ class Static_Engine {
 		}
 		try {
 			return $this->perform_export( $scope, $post_id, $package_only, $actor );
+		} catch ( Operation_Cancelled $error ) {
+			throw $error;
 		} catch ( \Throwable $error ) {
 			Gamb_Static_Auditor::processing_failure();
 			$message = str_starts_with( $error->getMessage(), 'CRITICAL:' ) ? $error->getMessage() : 'CRITICAL: falha no processamento da publicação. Consulte a auditoria. O destino foi preservado.';
@@ -123,6 +125,9 @@ class Static_Engine {
 			$destination = $this->validate_local_destination( $opts->get( 'local_dir', '' ) );
 			if ( is_wp_error( $destination ) ) {
 				return array( 'success' => false, 'message' => $destination->get_error_message() );
+			}
+			if ( Publication_View::delivery_conflict( $opts->get_all(), $destination ) ) {
+				return array( 'success' => false, 'message' => 'Use outra pasta para preservar a publicação ativa da URL principal.' );
 			}
 		} elseif ( 'zip' !== $delivery_method ) {
 			return array( 'success' => false, 'message' => 'Este motor implementa entrega local e ZIP. Selecione um desses destinos.' );
@@ -286,7 +291,11 @@ class Static_Engine {
 		}
 
 		Operation_Progress::phase('export',6,6,0,1,'Registrando a publicação e notificando a conclusão.');
-		if ( 'export' === $scope ) { Publication_Status::complete($source_revision); $opts->set( 'first_full_export_completed', true ); }
+		if ( 'export' === $scope ) {
+			Publication_Status::complete($source_revision);
+			Publication_Destination::remember_configuration();
+			$opts->set( 'first_full_export_completed', true );
+		}
 		$now_str = date_i18n( "d/m/Y H:i:s" );
 		$opts->set( "last_export_time", $now_str )
 			->set( "last_export_scope", $scope_label )
@@ -513,7 +522,9 @@ class Static_Engine {
 					'X-Gamb-Static-Export' => Frontend_Policy::export_context_token(),
 				),
             );
-            $resp = $expected_404 ? Frontend_Policy::request_error_capture( $url, $args ) : wp_remote_get( $url, $args );
+            $resp = class_exists( Origin_Transport::class )
+                ? Origin_Transport::get( $url, $args, $expected_404 )
+                : ( $expected_404 ? Frontend_Policy::request_error_capture( $url, $args ) : wp_remote_get( $url, $args ) );
         } finally { ini_set( 'display_errors', (string) $previous_display_errors ); }
 		if ( is_wp_error( $resp ) ) {
 			self::log_activity( 'Falha ao buscar ' . $url . ': ' . $resp->get_error_message() );
@@ -719,9 +730,18 @@ class Static_Engine {
 			if ( is_wp_error( $local_dir ) ) { return $local_dir; }
 			if ( "" !== $local_dir && is_dir( $local_dir ) ) {
 				try {
-					$changed = Local_Delivery::publish( $archive_dir, $local_dir, 'export' === $scope && $opts->get( 'clear_directory_before_export', true ), static function( $done, $total ) { Operation_Progress::checkpoint(); Operation_Progress::phase( 'export', 5, 6, $done, $total, 'Entregando arquivos com recuperação.' ); } );
-				} catch ( \Throwable $error ) { self::log_activity( $error->getMessage() ); return new \WP_Error( 'copy_failed', 'A entrega local foi interrompida. Consulte o registro e confira a recuperação da publicação anterior antes de tentar novamente.' ); }
-				if ( 'export' === $scope && $opts->get( 'public_site_mode' ) === 'static' && Publication_View::file_list( $local_dir, $opts->get_all(), $imported ) !== null && ! $imported ) { delete_option( Static_Import::OPTION ); }
+					$changed = Local_Delivery::publish($archive_dir, $local_dir, 'export' === $scope && $opts->get('clear_directory_before_export', true));
+				} catch ( Operation_Cancelled $error ) {
+					throw $error;
+				} catch ( \RuntimeException $error ) {
+					return new \WP_Error('copy_failed', $error->getMessage());
+				}
+				if ('export' === $scope && $opts->get('public_site_mode') === 'static' &&
+					Publication_View::settings_error($opts->get_all()) === null &&
+					Publication_View::file_list($local_dir, $opts->get_all(), $imported) !== null && !$imported) {
+					Publication_View::remember($opts->get_all());
+					delete_option(Static_Import::OPTION);
+				}
 				return array( "delivered" => "local", "path" => $local_dir, 'files' => $changed );
 			}
 		}
@@ -787,68 +807,6 @@ class Static_Engine {
 
 	private function validate_local_destination( $path ) {
 		return Publication_Destination::validate( $path );
-	}
-
-	/** Remove only stale files recorded by this plugin; preserve unrelated files. */
-	private function update_local_manifest( $archive, $destination, $scope ) {
-		$file = trailingslashit( $destination ) . '.gamb-static-files.json';
-		$previous = is_file( $file ) ? json_decode( file_get_contents( $file ), true ) : array();
-		$previous = is_array( $previous ) ? $previous : array();
-		$current = array();
-		$prefix = strlen( trailingslashit( $archive ) );
-		$iterator = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $archive, \RecursiveDirectoryIterator::SKIP_DOTS ) );
-		foreach ( $iterator as $path => $info ) {
-			if ( $info->isFile() && ! $info->isLink() ) { $current[] = str_replace( '\\', '/', substr( $path, $prefix ) ); }
-		}
-		if ( 'export' === $scope && Options::instance()->get( 'clear_directory_before_export', true ) ) {
-			foreach ( array_diff( $previous, $current ) as $relative ) {
-				if ( ! is_string( $relative ) || preg_match( '#(^/|^[A-Za-z]:|(?:^|/)\.\.(?:/|$)|\\\\)#', $relative ) ) { continue; }
-				$stale = trailingslashit( $destination ) . $relative;
-				$resolved = realpath( $stale );
-				$base = trailingslashit( wp_normalize_path( realpath( $destination ) ) );
-				if ( $resolved && 0 === strpos( strtolower( wp_normalize_path( $resolved ) ), strtolower( $base ) ) && is_file( $stale ) && ! is_link( $stale ) ) {
-					if ( ! unlink( $stale ) ) { return new \WP_Error( 'stale_file', 'Falha ao remover arquivo estático desatualizado: ' . $relative ); }
-					$directory = dirname( $stale );
-					while ( wp_normalize_path( $directory ) !== rtrim( $base, '/' ) && is_dir( $directory ) && ! is_link( $directory ) && 2 === count( scandir( $directory ) ) ) {
-						rmdir( $directory );
-						$directory = dirname( $directory );
-					}
-				}
-			}
-		} else {
-			$current = array_values( array_unique( array_merge( $previous, $current ) ) );
-		}
-		if ( false === file_put_contents( $file, wp_json_encode( $current ) ) ) {
-			return new \WP_Error( 'manifest_failed', 'Não foi possível gravar o manifesto de publicação.' );
-		}
-		return true;
-	}
-
-	private function copy_directory_all( $src, $dst, array &$changed ) {
-		$copy_total=iterator_count(new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src,\FilesystemIterator::SKIP_DOTS))); $copied=0;
-		$base_len = strlen( rtrim( $src, "/\\" ) ) + 1;
-		$iterator = new \RecursiveIteratorIterator(
-			new \RecursiveDirectoryIterator( $src, \RecursiveDirectoryIterator::SKIP_DOTS )
-		);
-		foreach ( $iterator as $path => $info ) {
-			if ( $info->isFile() && ! $info->isLink() ) {
-				Operation_Progress::checkpoint();
-				$rel  = str_replace( "\\", "/", substr( $path, $base_len ) );
-				$dest = trailingslashit( $dst ) . $rel;
-				@wp_mkdir_p( dirname( $dest ) );
-				$parent = realpath( dirname( $dest ) );
-				$base = trailingslashit( wp_normalize_path( realpath( $dst ) ) );
-				if ( ! $parent || is_link( $dest ) || 0 !== strpos( strtolower( trailingslashit( wp_normalize_path( $parent ) ) ), strtolower( $base ) ) ) { return false; }
-				$before = is_file($dest) ? hash_file('sha256', $dest) : false;
-				$after = hash_file('sha256', $path);
-				if ( ! @copy( $path, $dest ) ) { return false; }
-				if ($before === false || $before !== $after) {
-					$changed[] = $rel;
-				}
-				Operation_Progress::phase('export',5,6,++$copied,$copy_total,'Copiando arquivos para o destino local.');
-			}
-		}
-		return true;
 	}
 
 	private function clean_directory_contents( $dir ) {

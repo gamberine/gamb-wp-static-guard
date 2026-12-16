@@ -5,7 +5,32 @@
     var time=window.gambAdminTime,root=api.root, saved, page=1, create=root.querySelector('[data-destination-create]'), path=root.querySelector('[data-opt=local_dir]');
     function node(tag,text,className){var n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
     function put(selector,text){root.querySelectorAll(selector).forEach(function(n){n.textContent=text;});}
-    function list(selector,rows,empty){var box=root.querySelector(selector);box.replaceChildren();if(!rows.length)box.appendChild(node('li',empty));rows.forEach(function(row){var li=node('li');li.appendChild(node('strong',row.label||row.id||'Informação'));li.appendChild(node('p',row.message||row.description||''));if(row.how_to_fix)li.appendChild(node('p','Como proceder: '+row.how_to_fix));box.appendChild(li);});}
+    function list(selector,rows,empty){
+      var box=root.querySelector(selector);
+      box.replaceChildren();
+      if(!rows.length)box.appendChild(node('li',empty));
+      rows.forEach(function(row){
+        var li=node('li'), heading=row.label||row.id||'Informação';
+        if (selector === '[data-installation-checks]') {
+          var tone = ['ok','warning','error'].indexOf(row.status) >= 0 ? row.status : 'info';
+          var header = node('div', undefined, 'gamb-diagnostic-heading');
+          header.appendChild(node('strong', row.category || 'Diagnóstico'));
+          header.appendChild(node('span', heading, 'gamb-diagnostic-tag gamb-diagnostic-tag--' + tone));
+          li.appendChild(header);
+        } else {
+          li.appendChild(node('strong',(row.category?row.category+' · ':'')+heading));
+        }
+        li.appendChild(node('p',row.message||row.description||''));
+        if(row.how_to_fix)li.appendChild(node('p',row.how_to_fix));
+        if(row.field&&row.status!=='ok'){
+          var button=node('button',row.field==='origin'?'Conferir origem':'Abrir configuração','button');
+          button.type='button';
+          button.dataset.fixSetting=row.field;
+          li.appendChild(button);
+        }
+        box.appendChild(li);
+      });
+    }
     function report(which,r){var box=root.querySelector('[data-audit-report="'+which+'"]');box.replaceChildren();if(!r||!r.checked_at){box.appendChild(node('p','Nenhum relatório detalhado neste escopo. Execute a verificação correspondente.'));return;}
       var scope=r.scope==='origin'?'Origem: Home e página inexistente':r.context==='delivered'?'HTML da pasta local publicada':'HTML preparado no fluxo de exportação';
       box.appendChild(node('h3',r.success?'Aprovada nos controles executados':'Impedimentos encontrados',r.success?'gamb-result-ok':'gamb-result-error'));
@@ -27,7 +52,7 @@
       put('[data-inventory-location]','Pasta: '+(p.directory||'não configurada')+' · URL pública: '+(p.public_url||'não configurada'));
       put('[data-inventory-summary]',p.processed_units+' unidades na última execução; '+p.count+' arquivos no manifesto. '+p.message);
       list('[data-analysis-alerts]',d.alerts||[],'Nenhum alerta no diagnóstico registrado. Confira a data e a cobertura antes de publicar.');
-      list('[data-installation-checks]',(d.installation.checks||[]).map(function(c){return Object.assign({},c,{label:({ok:'Verificado',warning:'Atenção',error:'Impedimento'}[c.status]||'Informação')+' · '+(c.id||''),how_to_fix:(d.alerts.find(function(a){return a.id===c.id;})||{}).how_to_fix});}),'Diagnóstico ainda não realizado.');put('[data-diagnostics-time]',time(d.installation.checked_at)||'Não realizada');
+      list('[data-installation-checks]',(d.installation.checks||[]).map(function(c){return Object.assign({},c,{label:({ok:'Verificado',warning:'Atenção',error:'Impedimento'}[c.status]||'Informação'),how_to_fix:(d.alerts.find(function(a){return a.id===c.id;})||{}).how_to_fix});}),d.installation.stale?'A configuração mudou. Execute novamente o diagnóstico.':'Diagnóstico ainda não realizado.');put('[data-diagnostics-time]',d.installation.checked_at?time(d.installation.checked_at):'Não realizada');
       outputInventory(d.output_inventory);report('publication',d.publication_audit);report('origin',d.origin_audit);var audit=d.publication_audit||{};put('[data-analysis-audit]',audit.checked_at?(audit.success?'Aprovada nos controles executados. ':'Há impedimentos. Consulte abaixo o documento, a etapa, a causa provável e como resolver. ')+(audit.documents||0)+' documento(s) final(is) aprovado(s). Verificação: '+time(audit.checked_at)+'.':d.previous_audit.checked_at?'Existe um relatório anterior sem distinção de escopo. Revalide a publicação para obter evidências detalhadas.':'A publicação ainda não possui relatório neste escopo.');
       put('[data-dependency-count]',String((dep.dependencies||[]).length));put('[data-navigation-count]',String(dep.external_navigation_count||0));put('[data-dependency-state]',dep.limited?'Inspeção incompleta':dep.checked_at||dep.scope?'Escopo limitado a HTML e CSS':'Ainda não verificado');put('[data-dependency-summary]',(dep.checked_at?'Verificação: '+time(dep.checked_at)+'. ':'')+(dep.scope||'Execute o diagnóstico ou uma publicação completa para atualizar a inspeção.')+(dep.limited?' O limite da inspeção foi atingido; o resultado não é completo.':''));
       var links=root.querySelector('[data-dependency-list]');links.replaceChildren();(dep.dependencies||[]).forEach(function(r){links.appendChild(node('li',r.kind+': '+r.url+(r.source?' · Encontrado em '+r.source:'')));});if(!(dep.dependencies||[]).length)links.appendChild(node('li','Nenhum recurso externo encontrado no escopo inspecionado.'));
@@ -85,13 +110,14 @@
       root.querySelector('[data-delivery-local]').hidden=!local;root.querySelector('[data-delivery-zip]').hidden=local;
       put('[data-delivery-format]',{relative:'Use para um site publicado em servidor. Os links usam caminhos como /noticias/ e acompanham o domínio de acesso.',absolute:'Os links incluem protocolo e domínio. Use quando precisarem apontar sempre para a URL pública definida no box 1.',offline:'Os links são calculados entre os arquivos HTML. Use em pacotes preparados para esse tipo de navegação e valide o resultado no destino.'}[format]);
       put('[data-delivery-environment]',environment==='production'?'Para o site que será divulgado ao público. Mantém as regras de indexação da origem; não força a inclusão nos buscadores.':(environment==='preview'?'Para apresentar e revisar antes de publicar. ':'Para testar o funcionamento antes da publicação oficial. ')+'A cópia solicita aos buscadores que não a indexem. Isso não exige login nem torna o endereço privado.');
-      var staticMode=root.querySelector('[data-opt=public_site_mode]').value==='static',warning=root.querySelector('[data-delivery-warning]');
+      var modeField=root.querySelector('[data-opt=public_site_mode]'),modeStatus=root.querySelector('[data-public-site-status]');
+      var staticMode=(modeField ? modeField.value : (modeStatus ? modeStatus.getAttribute('data-public-site-mode') : ''))==='static',warning=root.querySelector('[data-delivery-warning]');
       warning.hidden=!(staticMode&&(!local||format==='offline'));
       warning.textContent=!local?'Esta instalação apresenta o estático na URL principal. Para manter essa apresentação, escolha Pasta neste servidor. O ZIP não ativa a entrega nesta instalação.':'Para apresentar o estático na URL principal, escolha Links do site ou URL completa.';
       var purpose={production:'site oficial',preview:'demonstração',homologation:'testes'}[environment];
       put('[data-delivery-summary]',(local?'Ao converter, os arquivos serão gravados '+(path.value.trim()?'na pasta '+path.value.trim()+'. ':'na pasta que você informar. '):'Ao converter, será gerado um ZIP para baixar. ')+'Finalidade: '+purpose+'. '+(local?'Verifique a pasta e salve a configuração antes de converter.':'Salve a configuração antes de converter.'));
     }
-    ['delivery_method','destination_url_type','destination_environment','public_site_mode'].forEach(function(key){root.querySelector('[data-opt="'+key+'"]').addEventListener('change',explainDelivery);});
+    ['delivery_method','destination_url_type','destination_environment','public_site_mode'].forEach(function(key){var field=root.querySelector('[data-opt="'+key+'"]');if(field)field.addEventListener('change',explainDelivery);});
     path.addEventListener('change',explainDelivery);
     explainDelivery();
     var pathRevision=0, destinationResult=root.querySelector('[data-destination-result]'), destinationValid=root.querySelector('[data-destination-valid]');

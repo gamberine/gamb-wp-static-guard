@@ -12,7 +12,7 @@ try {
     $check=Destination::inspect($sandbox.'/publication');expect(!is_wp_error($check)&&!$check['exists']&&!is_dir($sandbox.'/publication'),'Verificação não cria a pasta.');
     $created=Destination::inspect($sandbox.'/publication',true);expect(!is_wp_error($created)&&$created['created']&&is_dir($sandbox.'/publication'),'Criar somente após ação explícita.');
     expect(!is_wp_error(Destination::validate($sandbox.'/publication')),'A entrega usa a mesma validação da criação.');
-    $folder=$sandbox.'/publication';$html='<!doctype html><html><head><title>Publicação</title></head><body>Conteúdo</body></html>';
+    $folder=$sandbox.'/publication';$html='<!doctype html><html lang="pt-BR"><head><title>Publicação</title></head><body>Conteúdo</body></html>';
     file_put_contents($folder.'/index.html',$html);mkdir($folder.'/pagina');file_put_contents($folder.'/pagina/index.html',$html);
     Evidence::begin('origin',2);Evidence::assert_safe($html,'https://example.test/site/',true,true);$origin=Evidence::save(true);
     $report=Evidence::audit_directory($folder,'delivered');

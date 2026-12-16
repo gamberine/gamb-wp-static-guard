@@ -16,10 +16,11 @@ declare(strict_types=1);
  * GitHub Plugin URI: gamberine/gamb-wp-static-guard
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
+define( 'GAMB_STATIC_WP_FILE', __FILE__ );
 define( 'GAMB_STATIC_WP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GAMB_STATIC_WP_URL', untrailingslashit( plugin_dir_url( __FILE__ ) ) );
 define( 'GAMB_STATIC_WP_VERSION', '6.0.0' );
-foreach ( array( 'storage', 'options', 'plugin-state', 'operation-progress', 'publication-status', 'version-monitor', 'dom-parser', 'output-inventory', 'local-delivery', 'publication-error', 'static-sanitizer', 'static-auditor', 'github-updater', 'frontend-policy', 'guard-suite', 'backup-service', 'publication-destination', 'admin-insights', 'destination-audit', 'audit-connectors', 'origin-context', 'original-access', 'publication-view', 'static-engine', 'static-import', 'installation-checks', 'admin' ) as $module ) {
+foreach ( array( 'storage', 'options', 'plugin-state', 'operation-progress', 'publication-status', 'version-monitor', 'dom-parser', 'tls-trust', 'origin-transport', 'output-inventory', 'local-delivery', 'publication-error', 'static-sanitizer', 'static-auditor', 'github-updater', 'frontend-policy', 'guard-suite', 'backup-service', 'publication-destination', 'admin-insights', 'destination-audit', 'audit-connectors', 'origin-context', 'original-access', 'publication-view', 'static-engine', 'static-import', 'installation-checks', 'admin' ) as $module ) {
     require_once GAMB_STATIC_WP_PATH . 'src/class-gamb-' . $module . '.php';
 }
 function gamb_wp_static_guard_activate() {

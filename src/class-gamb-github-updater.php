@@ -12,6 +12,9 @@ final class Gamb_GitHub_Updater {
     public static function register(): void {
         $updater = self::instance();
         add_filter('pre_set_site_transient_update_plugins', array($updater, 'filter_updates'));
+        add_filter('plugin_row_meta', array($updater, 'plugin_row_meta'), 20, 2);
+        add_action('admin_enqueue_scripts', array($updater, 'enqueue_plugin_row'));
+        add_action('wp_ajax_gamb_static_guard_check_release', array($updater, 'ajax_check_release'));
         add_filter('plugins_api', array($updater, 'plugin_information'), 20, 3);
         add_filter('http_request_args', array($updater, 'download_headers'), 20, 2);
         add_action('http_api_curl', array($updater, 'native_system_ca'), 20, 3);
@@ -22,9 +25,100 @@ final class Gamb_GitHub_Updater {
         add_action('admin_notices', array($updater, 'audit_notice'));
         if (get_option('gamb_wp_static_guard_audit_version', '') !== GAMB_STATIC_WP_VERSION) {
             update_option('gamb_wp_static_guard_audit_version', GAMB_STATIC_WP_VERSION, false);
+            if (class_exists(Gamb_Security_Suite::class)) { Gamb_Security_Suite::maybe_install_mu_plugin(); }
             Gamb_Static_Auditor::mark_pending();
         }
     }
+    public function installed_plugin_file(): string {
+        $entry = defined('GAMB_STATIC_WP_FILE') ? (string)constant('GAMB_STATIC_WP_FILE') : GAMB_STATIC_WP_PATH . self::SLUG . '.php';
+        return plugin_basename($entry);
+    }
+
+    private function can_check_release(): bool {
+        return current_user_can('update_plugins') ||
+            current_user_can(is_multisite() ? 'manage_network_plugins' : 'manage_options');
+    }
+
+    private function cached_release(): ?array {
+        try { $key = $this->cache_key(); } catch (\RuntimeException $error) { return null; }
+        $cached = get_transient($key);
+        return is_array($cached) && !empty($cached['version']) ? $cached : null;
+    }
+
+    private function upgrade_action_url(): string {
+        return add_query_arg(array(
+            'action' => 'upgrade-plugin',
+            'plugin' => $this->plugin_file(),
+            '_wpnonce' => wp_create_nonce('upgrade-plugin_' . $this->plugin_file()),
+        ), network_admin_url('update.php'));
+    }
+
+    public function plugin_row_meta(array $meta, string $file): array {
+        if ($file !== $this->installed_plugin_file() || !$this->can_check_release()) {
+            return $meta;
+        }
+        $ajax_attr = function_exists('admin_url') ? ' data-ajax-url="' . esc_attr(admin_url('admin-ajax.php')) . '"' : '';
+        $initial_status = '';
+        $cached = $this->cached_release();
+        if ($cached && version_compare((string)$cached['version'], GAMB_STATIC_WP_VERSION, '>')) {
+            $can_upgrade = current_user_can('update_plugins') && $this->installed_plugin_file() === $this->plugin_file();
+            $version_text = function_exists('esc_html') ? esc_html((string)$cached['version']) : esc_attr((string)$cached['version']);
+            $initial_status = 'Versão ' . $version_text . ' disponível.';
+            if ($can_upgrade && function_exists('network_admin_url') && function_exists('add_query_arg')) {
+                $href = function_exists('esc_url') ? esc_url($this->upgrade_action_url()) : esc_attr($this->upgrade_action_url());
+                $initial_status .= ' <a href="' . $href . '">Atualizar agora</a>';
+            }
+        }
+        $action = '<button type="button" class="button-link gamb-check-release" data-gamb-check-release data-nonce="' .
+            esc_attr(wp_create_nonce('gamb_static_guard_check_release')) .
+            '"' . $ajax_attr . '><span aria-hidden="true">⟳</span> Buscar atualizações</button>' .
+            ' <span role="status" aria-live="polite" data-gamb-release-status>' . $initial_status . '</span>';
+        array_splice($meta, 1, 0, array($action));
+        return $meta;
+    }
+
+    public function enqueue_plugin_row(string $hook): void {
+        if ('plugins.php' === $hook && $this->can_check_release()) {
+            wp_enqueue_script('gamb-plugin-updates', GAMB_STATIC_WP_URL . '/assets/plugin-updates.js', array(), GAMB_STATIC_WP_VERSION, true);
+        }
+    }
+
+    public function ajax_check_release(): void {
+        if ('POST' !== ($_SERVER['REQUEST_METHOD'] ?? '') || !$this->can_check_release() ||
+            !check_ajax_referer('gamb_static_guard_check_release', 'nonce', false)) {
+            wp_send_json_error(array('message' => 'Não foi possível autorizar a consulta. Recarregue a página.'), 403);
+            return;
+        }
+        $release = $this->latest(true);
+        if (!$release) {
+            wp_send_json_error(array('message' => 'Não foi possível consultar uma release estável. Verifique a conexão e a configuração do GitHub.'), 502);
+            return;
+        }
+
+        $available = version_compare($release['version'], GAMB_STATIC_WP_VERSION, '>');
+        $can_upgrade = current_user_can('update_plugins') && $this->installed_plugin_file() === $this->plugin_file();
+        $message = $available ? 'Versão ' . $release['version'] . ' disponível.' : 'Você já está na versão mais recente.';
+        $upgrade_url = '';
+        if ($can_upgrade) {
+            // Atualiza somente a entrada deste plugin, sem forçar a atualização dos demais.
+            $transient = get_site_transient('update_plugins');
+            $transient = is_object($transient) ? $transient : (object) array();
+            set_site_transient('update_plugins', $this->filter_updates($transient));
+            if ($available) {
+                $upgrade_url = add_query_arg(array(
+                    'action' => 'upgrade-plugin',
+                    'plugin' => $this->plugin_file(),
+                    '_wpnonce' => wp_create_nonce('upgrade-plugin_' . $this->plugin_file()),
+                ), network_admin_url('update.php'));
+            }
+        } elseif ($available) {
+            $message .= $this->installed_plugin_file() !== $this->plugin_file()
+                ? ' A pasta instalada não corresponde ao pacote oficial.'
+                : ' A instalação não está liberada para este usuário ou site.';
+        }
+        wp_send_json_success(array('message' => $message, 'update_url' => $upgrade_url));
+    }
+
     public static function valid_repository(string $repository): bool { return (bool)preg_match('~^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$~D', $repository); }
     public function repository(): string {
         $repository = defined('GAMB_GITHUB_REPOSITORY') ? (string)constant('GAMB_GITHUB_REPOSITORY') : (string)Options::instance()->get('github_update_repository', 'gamberine/gamb-wp-static-guard');
@@ -77,7 +171,11 @@ final class Gamb_GitHub_Updater {
         try { $repository = $this->repository(); $key = $this->cache_key(); } catch (\RuntimeException $error) { return null; }
         $cached = get_transient($key);
         if (!$force && is_array($cached)) { return empty($cached['version']) ? null : $cached; }
-        $response = wp_safe_remote_get('https://api.github.com/repos/' . $this->repository() . '/releases/latest', array('timeout' => 15, 'redirection' => 0, 'limit_response_size' => 1048576, 'headers' => $this->api_headers()));
+        $extra_ca = defined('GAMB_GITHUB_CA_BUNDLE') ? array((string)constant('GAMB_GITHUB_CA_BUNDLE')) : array();
+        $request_args = array('timeout' => 15, 'redirection' => 0, 'limit_response_size' => 1048576, 'headers' => $this->api_headers());
+        $response = class_exists(TLS_Trust::class)
+            ? TLS_Trust::get('https://api.github.com/repos/' . $this->repository() . '/releases/latest', $request_args, true, $extra_ca)
+            : wp_safe_remote_get('https://api.github.com/repos/' . $this->repository() . '/releases/latest', $request_args);
         if (is_wp_error($response) || (int)wp_remote_retrieve_response_code($response) !== 200) { set_transient($key, array(), 5 * MINUTE_IN_SECONDS); return null; }
         $decoded = json_decode((string)wp_remote_retrieve_body($response), true);
         $release = is_array($decoded) ? $this->normalize_release($decoded) : null;
@@ -147,7 +245,11 @@ final class Gamb_GitHub_Updater {
         try {
             for ($redirect = 0; $redirect < 5; $redirect++) {
                 if (!$this->allowed_redirect($url)) { throw new \RuntimeException('Destino do download recusado.'); }
-                $response = wp_safe_remote_get($url, array('timeout' => 60, 'redirection' => 0, 'stream' => true, 'filename' => $file, 'limit_response_size' => 104857601, 'headers' => $this->download_headers(array(), $url)['headers']));
+                $extra_ca = defined('GAMB_GITHUB_CA_BUNDLE') ? array((string)constant('GAMB_GITHUB_CA_BUNDLE')) : array();
+                $download_args = array('timeout' => 60, 'redirection' => 0, 'stream' => true, 'filename' => $file, 'limit_response_size' => 104857601, 'headers' => $this->download_headers(array(), $url)['headers']);
+                $response = class_exists(TLS_Trust::class)
+                    ? TLS_Trust::get($url, $download_args, true, $extra_ca)
+                    : wp_safe_remote_get($url, $download_args);
                 if (is_wp_error($response)) { throw new \RuntimeException('Falha de comunicação durante o download.'); }
                 $status = (int)wp_remote_retrieve_response_code($response);
                 if (in_array($status, array(301, 302, 303, 307, 308), true)) { $url = \WP_Http::make_absolute_url((string)wp_remote_retrieve_header($response, 'location'), $url); continue; }
