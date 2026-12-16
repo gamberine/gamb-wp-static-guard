@@ -171,7 +171,7 @@ final class Output_Inventory {
         $prefix = rawurldecode((string)wp_parse_url($base,PHP_URL_PATH)); $path = rawurldecode($parts['path'] ?? '/');
         $stack = array();
         foreach (explode('/',$path) as $part) { if ($part === '' || $part === '.') { continue; } if ($part === '..') { array_pop($stack); } else { $stack[]=$part; } }
-        $path = '/'.implode('/',$stack).(substr($path,-1)==='/'?'/':'');
+        $path = '/'.implode('/',$stack).($stack && substr($path,-1)==='/'?'/':'');
         if (!str_starts_with($path,$prefix)) {
             $sourcePrefix=rawurldecode((string)wp_parse_url($this->source,PHP_URL_PATH));
             if(str_starts_with($path,$sourcePrefix))$prefix=$sourcePrefix;

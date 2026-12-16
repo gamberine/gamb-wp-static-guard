@@ -36,6 +36,18 @@ if (!function_exists('current_user_can')) {
         expect(str_contains($guard->sanitize_js_content($legal."\nconst sample=1;"),$legal),'Preservar avisos legais das bibliotecas.');
 
         $options->set('destination_url_type','relative')->set('relative_path','site')->set('destination_host','example.test/site')->set('destination_scheme','https://');
+        $locate = new ReflectionMethod(\GambWPStaticGuard\Output_Inventory::class, 'locate');
+        $locate->setAccessible(true);
+        $fixtureInventoryRoot = rtrim(sys_get_temp_dir(), '/\\') . '/gamb-root-inventory-' . bin2hex(random_bytes(6));
+        mkdir($fixtureInventoryRoot);
+        try {
+            $rootInventory = new \GambWPStaticGuard\Output_Inventory($fixtureInventoryRoot, 'https://origin.example.test/', 'https://public.example.test/', 'relative');
+            foreach (array('/', 'https://public.example.test/', 'https://origin.example.test/', '/?a=b#top') as $url) {
+                expect(($locate->invoke($rootInventory, $url, 'index.html')['path'] ?? '') === 'index.html', 'A raiz da busca e da navegacao deve resolver para index.html.');
+            }
+            $nestedInventory = new \GambWPStaticGuard\Output_Inventory($fixtureInventoryRoot, 'https://origin.example.test/site/', 'https://public.example.test/portal/', 'relative');
+            expect(($locate->invoke($nestedInventory, '/portal/noticias/', 'index.html')['path'] ?? '') === 'noticias/index.html', 'Preservar a barra interna de diretorios e o prefixo da entrega.');
+        } finally { rmdir($fixtureInventoryRoot); }
         if (class_exists('WP_HTML_Tag_Processor')) {
             $engine=(new ReflectionClass(ExportEngine::class))->newInstanceWithoutConstructor();
             $metadata='<link rel="canonical" href="https://example.test/site/news/">'
@@ -80,6 +92,18 @@ if (!function_exists('current_user_can')) {
             file_put_contents(__DIR__.'/runtime/browser-boot-fixture.js',$out);
         }
 
+        $locate = new ReflectionMethod(\GambWPStaticGuard\Output_Inventory::class, 'locate');
+        $locate->setAccessible(true);
+        $fixtureInventoryRoot = rtrim(sys_get_temp_dir(), '/\\') . '/gamb-root-inventory-' . bin2hex(random_bytes(6));
+        mkdir($fixtureInventoryRoot);
+        try {
+            $rootInventory = new \GambWPStaticGuard\Output_Inventory($fixtureInventoryRoot, 'https://origin.example.test/', 'https://public.example.test/', 'relative');
+            foreach (array('/', 'https://public.example.test/', 'https://origin.example.test/', '/?a=b#top') as $url) {
+                expect(($locate->invoke($rootInventory, $url, 'index.html')['path'] ?? '') === 'index.html', 'A raiz da busca e da navegacao deve resolver para index.html.');
+            }
+            $nestedInventory = new \GambWPStaticGuard\Output_Inventory($fixtureInventoryRoot, 'https://origin.example.test/site/', 'https://public.example.test/portal/', 'relative');
+            expect(($locate->invoke($nestedInventory, '/portal/noticias/', 'index.html')['path'] ?? '') === 'noticias/index.html', 'Preservar a barra interna de diretorios e o prefixo da entrega.');
+        } finally { rmdir($fixtureInventoryRoot); }
         if (class_exists('WP_HTML_Tag_Processor')) {
             $options->set('destination_url_type','relative')->set('relative_path','preview')->set('destination_host','preview.test')->set('destination_scheme','https://')->set('destination_environment','preview');
             $engine=ExportEngine::get_instance();
