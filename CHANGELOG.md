@@ -2,6 +2,17 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 6.0.0 - 16/12/2026
+
+- Inventário de páginas e recursos com referências HTML, srcset, CSS, SVG e atributos data-* declarados; aliases /v/ passam a arquivos estáticos com extensão, sem substituição cega de JavaScript ou navegação externa.
+- Geração bloqueia recursos obrigatórios ausentes, conteúdo incompatível com o tipo esperado e dependências externas não autorizadas; exclui arquivos privados e preserva a entrega anterior em falhas de geração ou cópia local.
+- Conector gera e valida somente o pacote, sem publicar, alterar roteamento, marcar publicação ou enviar notificações; exportações preservam a política existente do servidor.
+- Busca exige montagem ou configuração explícita, valida índice e escopo público, resolve resultados relativos ao índice e apresenta dados como texto; metadados sociais existentes acompanham o destino e SRI usa os bytes finais.
+- Diagnóstico identifica página, elemento, evidência e severidade, separa impedimentos, avisos e revisão editorial e informa dependências e inline para CSP, sem inventar conteúdo editorial para campos de acessibilidade.
+- Espera por entrega válida e erros públicos usam o modelo de erro ou uma página funcional do tema, substituem o conteúdo principal e preservam 403, 404 e 503 reais; recursos e API não recebem páginas HTML como sucesso.
+- Manual público e apresentação sincronizados pelo changelog, com validação em duas fixtures independentes e sem incorporar conteúdo ou configuração de instalações reais.
+- Integra a base estável 5.6.8, com a consulta de atualizações, a recuperação persistente da entrega local, o transporte HTTPS e a auditoria do HTML.
+
 ## 5.6.8 - 16/12/2026
 
 - Mostra a versão instalada e a versão estável do GitHub com comparação semântica no painel. O status da credencial aparece junto dos controles do token.

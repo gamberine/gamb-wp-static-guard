@@ -8,6 +8,7 @@ if (!defined('ABSPATH')) { exit; }
 final class Local_Delivery {
     public const JOURNAL = 'gamb_static_guard_local_delivery_journal';
     private const MANIFEST = '.gamb-static-files.json';
+    private const HOST_POLICY = array('.htaccess', '_headers', 'web.config');
 
     private static function recovery_root(): string {
         $root = Storage::configured() ? Storage::private_root() : realpath(sys_get_temp_dir());
@@ -47,9 +48,16 @@ final class Local_Delivery {
         if ($temporary === false) { throw new \RuntimeException('Não foi possível preparar um arquivo da entrega.'); }
         try {
             if (wp_normalize_path(realpath(dirname($temporary)) ?: '') !== wp_normalize_path(realpath($directory) ?: '') ||
-                !@copy($source, $temporary) || !@chmod($temporary, $mode) || !@rename($temporary, $target)) {
-                throw new \RuntimeException('Permissões insuficientes para substituir um arquivo da entrega.');
+                !@copy($source, $temporary) || !@chmod($temporary, $mode)) {
+                throw new \RuntimeException('Permissões insuficientes para preparar um arquivo da entrega.');
             }
+            // A Windows reader can briefly hold a file without allowing replacement.
+            $attempts = DIRECTORY_SEPARATOR === '\\' ? 20 : 1;
+            for ($attempt = 1; $attempt <= $attempts; ++$attempt) {
+                if (@rename($temporary, $target)) { return; }
+                if ($attempt < $attempts) { usleep(50000); }
+            }
+            throw new \RuntimeException('Permissões insuficientes para substituir um arquivo da entrega.');
         } finally {
             if (is_file($temporary)) { @unlink($temporary); }
         }
@@ -94,22 +102,47 @@ final class Local_Delivery {
         @rmdir($backup);
     }
 
-    public static function publish(string $archive, string $destination, bool $remove_stale): array {
+    public static function publish(string $archive, string $destination, bool $remove_stale, ?callable $progress = null): array {
         if (!self::recover()) { throw new \RuntimeException('A entrega anterior precisa ser recuperada antes de publicar. Confira as permissões do destino.'); }
         $destination = Publication_Destination::validate($destination);
         if (is_wp_error($destination)) { throw new \RuntimeException($destination->get_error_message()); }
-        $archive = trailingslashit(wp_normalize_path($archive));
+        $archive_root = realpath($archive);
+        if ($archive_root === false || !is_dir($archive_root)) {
+            throw new \RuntimeException('A pasta de origem da entrega não existe.');
+        }
+        $archive = trailingslashit(wp_normalize_path($archive_root));
+        $destination_prefix = trailingslashit(wp_normalize_path($destination));
+        $prefixes = array($archive, $destination_prefix);
+        if (DIRECTORY_SEPARATOR === '\\') { $prefixes = array_map('strtolower', $prefixes); }
+        if (str_starts_with($prefixes[0], $prefixes[1]) || str_starts_with($prefixes[1], $prefixes[0])) {
+            throw new \RuntimeException('Pastas de entrega sobrepostas.');
+        }
         $manifest = self::target($destination, self::MANIFEST);
-        $previous = is_file($manifest) && filesize($manifest) < 2097152
-            ? json_decode((string)file_get_contents($manifest), true)
-            : array();
-        $previous = is_array($previous) ? array_filter($previous, 'is_string') : array();
+        $previous = array();
+        if (is_file($manifest)) {
+            if (filesize($manifest) >= 2097152) { throw new \RuntimeException('Manifesto anterior inválido.'); }
+            $previous = json_decode((string)file_get_contents($manifest), true);
+        }
+        if (!is_array($previous) || array_values($previous) !== $previous || count($previous) > 20000) {
+            throw new \RuntimeException('Manifesto anterior inválido.');
+        }
+        foreach ($previous as $relative) {
+            if (!is_string($relative) || strlen($relative) > 2048) {
+                throw new \RuntimeException('Entrada inválida no manifesto anterior.');
+            }
+            self::target($destination, $relative);
+        }
+        $previous = array_values(array_diff($previous, self::HOST_POLICY, array(self::MANIFEST)));
+        $managed = array_fill_keys($previous, true);
         $files = array();
         $items = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($archive, \FilesystemIterator::SKIP_DOTS));
         foreach ($items as $path => $item) {
-            if (!$item->isFile() || $item->isLink()) { continue; }
-            $relative = substr(wp_normalize_path($path), strlen(wp_normalize_path($archive)));
-            if ($relative !== self::MANIFEST) { $files[$relative] = $path; }
+            $relative = substr(wp_normalize_path($path), strlen($archive));
+            if ($relative === self::MANIFEST || in_array($relative, self::HOST_POLICY, true)) { continue; }
+            if (!$item->isFile() || $item->isLink() || !Output_Inventory::permitted($relative)) {
+                throw new \RuntimeException('Arquivo não autorizado na entrega.');
+            }
+            $files[$relative] = $path;
         }
         ksort($files, SORT_STRING);
         $current = array_map('strval', array_keys($files));
@@ -144,6 +177,9 @@ final class Local_Delivery {
                 $target = self::target($destination, $relative);
                 if (is_file($target)) {
                     if ($source !== null && hash_file('sha256', $target) === hash_file('sha256', $source)) { continue; }
+                    if ($source !== null && $relative !== self::MANIFEST && !isset($managed[$relative])) {
+                        throw new \RuntimeException('Um arquivo não gerenciado ocupa o destino.');
+                    }
                     $mode = fileperms($target) & 0777;
                     if (!@copy($target, $backup . '/' . count($journal['files']))) {
                         throw new \RuntimeException('Não foi possível proteger um arquivo da entrega anterior.');
@@ -160,6 +196,7 @@ final class Local_Delivery {
             if (!$journal_saved) { throw new \RuntimeException('Não foi possível registrar a recuperação da entrega anterior.'); }
             $total = count($journal['files']);
             foreach ($journal['files'] as $index => $entry) {
+                if ($progress !== null) { $progress($index, $total); }
                 $relative = $entry['name'];
                 $target = self::target($destination, $relative);
                 $source = $files[$relative];
