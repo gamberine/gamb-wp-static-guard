@@ -2,6 +2,10 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 6.0.2 - 16/12/2026
+
+- Preserva o motivo do bloqueio se o detalhamento opcional falhar, inclusive em scripts sem atributo type no parser HTML do PHP.
+
 ## 6.0.1 - 16/12/2026
 
 - Trata msapplication-TileImage como imagem de metadados na conversao e no inventario, preservando o favicon sem publicar uma rota interna.

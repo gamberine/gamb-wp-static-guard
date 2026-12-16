@@ -146,10 +146,15 @@ final class Gamb_Static_Auditor {
         foreach ($codes as $code) {
             if (count(self::$findings) >= 100) { break; }
             $finding = array('severity' => 'CRITICAL', 'code' => $code, 'source' => self::safe_source($source),'stage'=>$final?'final':'origin');
-            if ($final && $code === 'unresolved_cms_reference') {
-                $finding['reference_locations'] = self::unresolved_reference_locations($html);
-            }
             self::$findings[] = $finding;
+            if ($final && $code === 'unresolved_cms_reference') {
+                $index = count(self::$findings) - 1;
+                try {
+                    self::$findings[$index]['reference_locations'] = self::unresolved_reference_locations($html);
+                } catch (\Throwable $detail_error) {
+                    self::$findings[$index]['reference_locations'] = array();
+                }
+            }
         }
         self::save(false);
         $kinds = $final && in_array('unresolved_cms_reference', $codes, true) ? self::unresolved_reference_kinds($html) : array();
@@ -175,7 +180,7 @@ final class Gamb_Static_Auditor {
                 $fields[$tag . '[' . strtolower($attribute->name) . ']'] = $attribute->value;
             }
             if (in_array($tag, array('script', 'style'), true)) {
-                $label = $tag === 'script' && strtolower($element->getAttribute('type')) === 'application/ld+json'
+                $label = $tag === 'script' && strtolower(Gamb_DOM_Parser::attribute($element, 'type')) === 'application/ld+json'
                     ? 'script JSON-LD' : $tag;
                 $fields[$label] = $element->textContent;
             }
