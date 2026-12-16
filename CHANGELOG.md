@@ -2,6 +2,13 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 6.0.2 - 16/12/2026
+
+- Gera SRI SHA-384 para CSS e JavaScript locais sem integridade declarada, após a reescrita dos arquivos, com um cálculo por recurso em cada exportação.
+- Acrescenta crossorigin="anonymous" às novas declarações quando necessário e preserva os atributos já presentes na geração padrão.
+- Registra avisos quando a etapa SRI não consegue ler um recurso local. As regras de aprovação do inventário continuam protegendo a entrega.
+- A auditoria de CSS aceita hashes válidos já declarados e o manual explica as opções de SRI e a conferência dos bytes entregues por HTTP.
+
 ## 6.0.1 - 16/12/2026
 
 - Trata msapplication-TileImage como imagem de metadados na conversao e no inventario, preservando o favicon sem publicar uma rota interna.

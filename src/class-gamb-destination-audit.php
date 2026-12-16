@@ -111,11 +111,11 @@ final class Destination_Audit {
             if($disabled){$this->add('export','sri',$integrity===''?'attention':'failed','SRI local explicitamente desativado neste destino.',$integrity===''?'Sem integrity, conforme configuração.':'Ainda há integrity declarado.','Documente a transformação por CDN/proxy; prefira verificação ativa.',$rel,'ASVS 5.0.0 V3.6.1 (aplicado por analogia ao recurso local)');continue;}
             $disk=isset($manifest[$rel])?self::disk($root,$rel):null;
             if(!$disk||filesize($disk)>10485760){$this->add('export','sri','unverified','CSS local no manifesto, legível, até 10 MB.','Arquivo ausente ou acima do limite.','Confira os arquivos entregues.',$rel);continue;}
-            if($integrity===''){$this->add('export','sri',$refresh?'failed':'attention',$refresh?'SHA-384 válido sobre os bytes finais.':'Recálculo desligado: hash incompatível pode ser removido.','Sem integrity declarado.','Ative o recálculo para verificar os bytes finais.',$rel);continue;}
+            if($integrity===''){$this->add('export','sri',$refresh?'failed':'attention',$refresh?'SRI válido sobre os bytes finais.':'Geração desligada: hash incompatível pode ser removido.','Sem integrity declarado.','Confira a geração do SRI e a configuração do destino.',$rel);continue;}
             $hashes=preg_split('/\s+/',$integrity)?:array();$best=0;$valid=false;$supported=false;
             foreach($hashes as $h){if(!preg_match('/^(sha256|sha384|sha512)-([A-Za-z0-9+\/=]+)(?:\?.*)?$/D',$h,$m))continue;$rank=(int)substr($m[1],3);if($rank>$best){$best=$rank;$valid=false;}$supported=true;if($rank===$best&&hash_equals(base64_encode(hash_file($m[1],$disk,true)),$m[2]))$valid=true;}
-            $ok=$supported&&$valid&&(!$refresh||in_array('sha384-'.base64_encode(hash_file('sha384',$disk,true)),$hashes,true));
-            $this->add('export','sri',$ok?'approved':'failed',$refresh?'SHA-384 válido sobre os bytes finais.':'Hashes declarados devem corresponder aos bytes finais.',$ok?'Hash confere com o arquivo exportado.':'Hash inválido, incompatível ou algoritmo esperado ausente.','Recalcule a integridade na próxima exportação após corrigir os assets.',$rel,'ASVS 5.0.0 V3.6.1 (analogia local)');
+            $ok=$supported&&$valid;
+            $this->add('export','sri',$ok?'approved':'failed','O hash do algoritmo mais forte declarado corresponde aos bytes finais.',$ok?'Hash confere com o arquivo exportado.':'Hash inválido ou incompatível com o arquivo exportado.','Confira se o hash declarado na origem corresponde aos bytes finais ou retire esse atributo da origem para gerar SHA-384 na próxima exportação.',$rel,'ASVS 5.0.0 V3.6.1 (analogia local)');
         }
         if(!$count)$this->add('export','sri','unverified','CSS local nas páginas amostradas.','Nenhuma declaração local identificada.','Confira os estilos no navegador.',$page);
     }

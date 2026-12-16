@@ -213,55 +213,103 @@ class Installation_Checks {
     }
 
     /** O hash considera os bytes finais, depois da reescrita de URLs e dos comentários. */
-    public static function refresh_integrity( $html, $archive_dir, $rel_file = 'index.html' ) {
+    public static function refresh_integrity( $html, $archive_dir, $rel_file = 'index.html', array &$hashes = array() ) {
+        $root = realpath( $archive_dir );
+        if ( false === $root ) { return $html; }
+        $root = untrailingslashit( wp_normalize_path( $root ) );
+        $opts = Options::instance();
+        $disable = (bool) $opts->get( 'disable_local_integrity', false );
+        $generate = (bool) $opts->get( 'refresh_local_integrity', true );
+        $base = Static_Engine::get_instance()->public_base_url();
+        $prefix = rawurldecode( (string) wp_parse_url( $base, PHP_URL_PATH ) );
+        $document = $base . $rel_file;
+        // Um <base> pode mudar a resposta servida para URLs relativas.
+        $has_base = false;
+        if ( false !== stripos( $html, '<base' ) ) {
+            $base_processor = new \WP_HTML_Tag_Processor( $html );
+            while ( $base_processor->next_tag( 'BASE' ) ) {
+                $href = $base_processor->get_attribute( 'href' );
+                if ( null !== $href ) {
+                    $has_base = is_string( $href ) && trim( $href ) !== '';
+                    break;
+                }
+            }
+        }
         $processor = new \WP_HTML_Tag_Processor( $html );
         while ( $processor->next_tag() ) {
             $tag = $processor->get_tag();
             if ( 'SCRIPT' !== $tag && ! ( 'LINK' === $tag && in_array( 'stylesheet', preg_split( '/\s+/', strtolower( (string) $processor->get_attribute( 'rel' ) ) ), true ) ) ) { continue; }
+            $old = $processor->get_attribute( 'integrity' );
+            if ( ! $disable && ( $generate ? null !== $old : ! is_string( $old ) ) ) { continue; }
+            if ( $disable && null === $old ) { continue; }
             $url = $processor->get_attribute( 'SCRIPT' === $tag ? 'src' : 'href' );
-            if ( ! is_string( $url ) ) { continue; }
-            if ( '' === $url || preg_match( '~^(?:data:|blob:|#)~i', $url ) ) { continue; }
-            $base = Static_Engine::get_instance()->public_base_url();
-            $absolute = \WP_Http::make_absolute_url( $url, $base . $rel_file );
+            if ( ! is_string( $url ) || '' === trim( $url ) ) { continue; }
+            $url = trim( $url );
+            if ( preg_match( '~^(?:data:|blob:|#)~i', $url ) || ( $has_base && ! preg_match( '~^https?://~i', $url ) ) ) { continue; }
+
+            $absolute = \WP_Http::make_absolute_url( $url, $document );
             if ( ! Static_Engine::same_origin( $absolute, $base ) ) { continue; }
-            $path = rawurldecode( (string) wp_parse_url( $absolute, PHP_URL_PATH ) );
-            $prefix = (string) wp_parse_url( $base, PHP_URL_PATH );
+            $parts = wp_parse_url( $absolute );
+            $path = $parts['path'] ?? '';
+            if ( isset( $parts['user'] ) || isset( $parts['pass'] ) || preg_match( '~%(?:2f|5c)~i', $path ) ) { continue; }
+            $path = Output_Inventory::normalize_url_path( rawurldecode( $path ) );
             if ( ! str_starts_with( $path, $prefix ) ) { continue; }
             $relative = substr( $path, strlen( $prefix ) );
-            $root = realpath( $archive_dir ); $candidate = trailingslashit( $archive_dir ) . $relative;
-            $file = realpath( $candidate );
-            if ( ! $root || ! $file || ! is_file( $file ) || is_link( $candidate ) || ! str_starts_with( wp_normalize_path( $file ), trailingslashit( wp_normalize_path( $root ) ) ) ) {
-                throw new \RuntimeException( 'Recurso local de SRI ausente ou fora da exportação: ' . basename( $relative ) );
-            }
-            $old = $processor->get_attribute( 'integrity' );
-            $disable = Options::instance()->get( 'disable_local_integrity', false );
-            if ( $disable ) { $processor->remove_attribute( 'integrity' ); }
-            elseif ( Options::instance()->get( 'refresh_local_integrity', true ) ) {
-                $processor->set_attribute( 'integrity', 'sha384-' . base64_encode( hash_file( 'sha384', $file, true ) ) );
-            } elseif ( is_string( $old ) ) {
-                // Sem recálculo, preservar somente hashes que ainda descrevem os bytes finais.
-                $valid = false;
-                foreach ( preg_split( '/\s+/', trim( $old ) ) as $hash ) {
-                    if ( preg_match( '/^(sha256|sha384|sha512)-([A-Za-z0-9+\/=]+)$/D', $hash, $m ) && hash_equals( $m[2], base64_encode( hash_file( $m[1], $file, true ) ) ) ) { $valid = true; }
-                    else { $valid = false; break; }
+            $ext = strtolower( pathinfo( $relative, PATHINFO_EXTENSION ) );
+            $expected = 'SCRIPT' === $tag ? array( 'js', 'mjs' ) : array( 'css' );
+            if ( ! in_array( $ext, $expected, true ) && ! preg_match( '~^v/[A-Za-z0-9_-]+$~D', $relative ) ) { continue; }
+
+            $file = Publication_View::resolve( $root, $relative );
+            if ( null === $file ) {
+                if ( ! isset( $hashes[ $root . '/' . $relative ] ) ) {
+                    $hashes[ $root . '/' . $relative ] = array( 'sha384' => false );
+                    Static_Engine::log_activity( 'Aviso SRI: recurso local ausente ou indisponível na exportação (' . sanitize_file_name( basename( $relative ) ) . ').' );
                 }
-                if ( ! $valid ) { $processor->remove_attribute( 'integrity' ); }
+                continue;
             }
-            $rel = preg_split( '/\s+/', strtolower( (string) $processor->get_attribute( 'rel' ) ) );
-            if ( 'LINK' === $tag && ! in_array( 'preload', $rel, true ) && is_string( $old ) && in_array( strtolower( (string) $processor->get_attribute( 'crossorigin' ) ), array( '', 'anonymous' ), true ) ) {
-                $processor->remove_attribute( 'crossorigin' );
+            $file = wp_normalize_path( $file );
+            if ( $disable ) {
+                $processor->remove_attribute( 'integrity' );
+            } elseif ( $generate ) {
+                $hash = self::integrity_digest( $file, 'sha384', $hashes );
+                if ( false === $hash ) { continue; }
+                $processor->set_attribute( 'integrity', $hash );
+                if ( null === $processor->get_attribute( 'crossorigin' ) ) {
+                    $processor->set_attribute( 'crossorigin', 'anonymous' );
+                }
+            } else {
+                // Respeita a configuração legada: sem novos hashes, mantém somente os válidos.
+                foreach ( preg_split( '/\s+/', trim( $old ) ) as $hash ) {
+                    if ( ! preg_match( '/^(sha256|sha384|sha512)-[A-Za-z0-9+\/=]+$/D', $hash, $m ) || self::integrity_digest( $file, $m[1], $hashes ) !== $hash ) {
+                        $processor->remove_attribute( 'integrity' );
+                        break;
+                    }
+                }
             }
         }
         return $processor->get_updated_html();
     }
 
+    private static function integrity_digest( string $file, string $algorithm, array &$hashes ) {
+        if ( ! isset( $hashes[ $file ][ $algorithm ] ) ) {
+            $digest = @hash_file( $algorithm, $file, true );
+            $hashes[ $file ][ $algorithm ] = false === $digest ? false : $algorithm . '-' . base64_encode( $digest );
+            if ( false === $digest ) {
+                Static_Engine::log_activity( 'Aviso SRI: não foi possível ler o recurso local (' . sanitize_file_name( basename( $file ) ) . ').' );
+            }
+        }
+        return $hashes[ $file ][ $algorithm ];
+    }
+
     public static function finalize_integrity( $archive_dir ) {
+        $hashes = array();
+        $prefix_length = strlen( trailingslashit( wp_normalize_path( $archive_dir ) ) );
         $iterator = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $archive_dir, \FilesystemIterator::SKIP_DOTS ) );
         foreach ( $iterator as $file ) {
             if ( $file->isLink() || ! $file->isFile() || 'html' !== strtolower( $file->getExtension() ) ) { continue; }
             $before = (string) file_get_contents( $file->getPathname() );
-            $relative = str_replace( '\\', '/', substr( $file->getPathname(), strlen( trailingslashit( $archive_dir ) ) ) );
-            $after = self::refresh_integrity( $before, $archive_dir, $relative );
+            $relative = substr( wp_normalize_path( $file->getPathname() ), $prefix_length );
+            $after = self::refresh_integrity( $before, $archive_dir, $relative, $hashes );
             if ( $after !== $before ) { Static_Engine::get_instance()->write_export_file( $file->getPathname(), $after ); }
         }
     }

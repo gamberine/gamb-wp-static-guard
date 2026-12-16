@@ -157,6 +157,16 @@ final class Output_Inventory {
         }
     }
 
+    public static function normalize_url_path(string $path): string {
+        $segments = array();
+        foreach (explode('/', $path) as $segment) {
+            if ($segment === '' || $segment === '.') { continue; }
+            if ($segment === '..') { array_pop($segments); }
+            else { $segments[] = $segment; }
+        }
+        return '/' . implode('/', $segments) . (substr($path, -1) === '/' ? '/' : '');
+    }
+
     private function locate(string $url, string $page): array {
         $url = html_entity_decode(trim($url),ENT_QUOTES|ENT_HTML5,'UTF-8');
         if ($url === '' || preg_match('~^(?:data:|blob:|mailto:|tel:|javascript:)~i',$url)) { return array('skip'=>true); }
@@ -169,9 +179,7 @@ final class Output_Inventory {
         }
         if ($base === null) { return array('external'=>$absolute); }
         $prefix = rawurldecode((string)wp_parse_url($base,PHP_URL_PATH)); $path = rawurldecode($parts['path'] ?? '/');
-        $stack = array();
-        foreach (explode('/',$path) as $part) { if ($part === '' || $part === '.') { continue; } if ($part === '..') { array_pop($stack); } else { $stack[]=$part; } }
-        $path = '/'.implode('/',$stack).(substr($path,-1)==='/'?'/':'');
+        $path = self::normalize_url_path($path);
         if (!str_starts_with($path,$prefix)) {
             $sourcePrefix=rawurldecode((string)wp_parse_url($this->source,PHP_URL_PATH));
             if(str_starts_with($path,$sourcePrefix))$prefix=$sourcePrefix;

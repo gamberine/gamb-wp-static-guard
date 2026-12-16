@@ -4,7 +4,7 @@ Tags: static-site, export, security, local-search
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 6.0.1
+Stable tag: 6.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -37,6 +37,10 @@ Repositório, documentação e versões:
 https://github.com/gamberine/gamb-wp-static-guard
 
 == Registro de versões ==
+
+= 6.0.2 =
+* Gera SRI SHA-384 para CSS e JavaScript locais sem integridade declarada, após o tratamento final dos arquivos, com cache por exportação.
+* Preserva os atributos existentes na geração padrão e registra avisos de leitura na etapa SRI.
 
 = 6.0.1 =
 * Reescreve o metadado da imagem do favicon para a entrega estatica, sem desligar a auditoria.
