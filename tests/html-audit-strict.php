@@ -52,6 +52,12 @@ use GambWPStaticGuard\Installation_Checks as StrictChecks;
         expect(in_array('missing_img_alt', StrictAuditor::inspect(sprintf($base, '<img src="/a.png">'), false, true), true), 'Auditor bloqueia <img> sem atributo alt.');
         expect(in_array('missing_html_lang', StrictAuditor::inspect('<!doctype html><html><head><title>T</title></head><body>OK</body></html>', false, true), true), 'Auditor bloqueia <html> sem lang.');
 
+        $escaped_asset = json_encode('/wp-content/uploads/fixture.png?opaque=do-not-log');
+        $residual = sprintf($base, '<img src="/wp-content/uploads/fixture.png?opaque=do-not-log" alt=""><script type="application/ld+json">{"image":' . $escaped_asset . '}</script>');
+        $locations = StrictAuditor::unresolved_reference_locations($residual);
+        expect($locations === array('img[src] · wp-content', 'script JSON-LD · wp-content'), 'Auditor localiza rota residual literal e JSON-LD escapado, sem armazenar URLs ou parametros.');
+        expect(in_array('unresolved_cms_reference', StrictAuditor::inspect($residual, false, true), true), 'Detalhamento nao enfraquece o bloqueio de rota interna.');
+
         // 4. CSP estática usa base-uri 'none' (ASVS V3.4.3).
         expect(str_contains(Gamb_Security_Suite::get_htaccess_content(), "base-uri 'none'"), 'Apache .htaccess define base-uri none na CSP.');
         expect(str_contains(Gamb_Security_Suite::get_headers_file_content(), "base-uri 'none'"), 'Arquivo _headers define base-uri none na CSP.');
