@@ -74,7 +74,7 @@ final class Output_Inventory {
             $tag = $processor->get_tag();
             if($tag==='META'){
                 $name=strtolower((string)($processor->get_attribute('property')?:$processor->get_attribute('name')));$value=$processor->get_attribute('content');
-                if(is_string($value)&&preg_match('/^(?:og:(?:url|image(?::url|:secure_url)?|video(?::url|:secure_url)?|audio(?::url|:secure_url)?)|twitter:(?:url|image(?::src)?|player(?::stream)?))$/D',$name)){
+                if(is_string($value)&&preg_match('/^(?:og:(?:url|image(?::url|:secure_url)?|video(?::url|:secure_url)?|audio(?::url|:secure_url)?)|twitter:(?:url|image(?::src)?|player(?::stream)?)|msapplication-tileimage)$/D',$name)){
                     $kind=in_array($name,array('og:url','twitter:url'),true)?'metadata-page':(strpos($name,'image')!==false?'metadata-image':'metadata-resource');
                     $processor->set_attribute('content',$rewrite($value,$kind,'meta['.$name.']'));
                 }

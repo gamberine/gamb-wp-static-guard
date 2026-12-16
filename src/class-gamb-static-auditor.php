@@ -145,7 +145,11 @@ final class Gamb_Static_Auditor {
         if (!$codes) { if ($final) { self::$documents++; } return; }
         foreach ($codes as $code) {
             if (count(self::$findings) >= 100) { break; }
-            self::$findings[] = array('severity' => 'CRITICAL', 'code' => $code, 'source' => self::safe_source($source),'stage'=>$final?'final':'origin');
+            $finding = array('severity' => 'CRITICAL', 'code' => $code, 'source' => self::safe_source($source),'stage'=>$final?'final':'origin');
+            if ($final && $code === 'unresolved_cms_reference') {
+                $finding['reference_locations'] = self::unresolved_reference_locations($html);
+            }
+            self::$findings[] = $finding;
         }
         self::save(false);
         $kinds = $final && in_array('unresolved_cms_reference', $codes, true) ? self::unresolved_reference_kinds($html) : array();
@@ -158,6 +162,34 @@ final class Gamb_Static_Auditor {
         preg_match_all('~/(wp-content|wp-includes|wp-admin|wp-json)(?:/|[?"\x27\s<]|$)|(wp-embed|simply-static)~i', $text, $matches, PREG_SET_ORDER);
         return array_values(array_unique(array_map(static fn(array $match): string => strtolower($match[1] ?: $match[2]), $matches)));
     }
+
+
+    /** Return locations only: no URLs, query values, HTML or inline code are saved. */
+    public static function unresolved_reference_locations(string $html): array {
+        $found = array();
+        $document = Gamb_DOM_Parser::parse($html);
+        foreach (Gamb_DOM_Parser::elements($document) as $element) {
+            $tag = strtolower($element->tagName);
+            $fields = array();
+            foreach ($element->attributes as $attribute) {
+                $fields[$tag . '[' . strtolower($attribute->name) . ']'] = $attribute->value;
+            }
+            if (in_array($tag, array('script', 'style'), true)) {
+                $label = $tag === 'script' && strtolower($element->getAttribute('type')) === 'application/ld+json'
+                    ? 'script JSON-LD' : $tag;
+                $fields[$label] = $element->textContent;
+            }
+            foreach ($fields as $location => $value) {
+                if (!preg_match('~^[a-z0-9_:\[\] .-]+$~iD', $location)) { continue; }
+                foreach (self::unresolved_reference_kinds($value) as $kind) {
+                    $found[$location . ' · ' . $kind] = true;
+                    if (count($found) >= 8) { return array_keys($found); }
+                }
+            }
+        }
+        return array_keys($found);
+    }
+
 
     private static function safe_source(string $source): string {
         if (preg_match('~^https?://~i', $source)) { return (string)(parse_url($source, PHP_URL_PATH) ?: '/'); }

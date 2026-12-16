@@ -17,7 +17,7 @@ class Options {
 
 	const OPTION_KEY  = 'gamb_wp_static_guard';
 	const VERSION_KEY = 'gamb_wp_static_guard_profile_version';
-	const VERSION     = '6.0.0';
+	const VERSION     = '6.0.1';
 
 	private static $instance = null;
 	private $options = array();
