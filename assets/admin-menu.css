@@ -19,3 +19,26 @@ li#toplevel_page_gamb-wp-static-guard>a>div.wp-menu-name {
     line-height: 1.2;
 }
 
+.plugins .plugin-version-author-uri .gamb-check-release {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    vertical-align: baseline;
+    line-height: inherit;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.plugins .plugin-version-author-uri .gamb-check-release:hover,
+.plugins .plugin-version-author-uri .gamb-check-release:focus-visible {
+    text-decoration: underline;
+}
+
+.plugins .plugin-version-author-uri .gamb-check-release[aria-disabled="true"] {
+    opacity: 0.65;
+    cursor: progress;
+}
+

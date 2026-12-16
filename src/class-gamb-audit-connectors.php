@@ -35,7 +35,7 @@ final class Audit_Connectors {
         if(!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/Di',$r['scan_id']))return $finish(self::unavailable($r,'Identificador de avaliação inválido.'));
         $access=self::credential('GAMB_TENABLE_ACCESS_KEY');$secret=self::credential('GAMB_TENABLE_SECRET_KEY');
         if($access===''||$secret==='')return $finish(self::unavailable($r,'Credenciais de leitura ausentes no servidor (GAMB_TENABLE_ACCESS_KEY e GAMB_TENABLE_SECRET_KEY).'));
-        $http=$http??static fn($url,$args)=>wp_remote_get($url,$args);
+        $http=$http??static fn($url,$args)=>class_exists(TLS_Trust::class)?TLS_Trust::get($url,$args,true):wp_remote_get($url,$args);
         $get=static function(string $suffix)use($http,$r,$access,$secret){
             try{$response=$http('https://cloud.tenable.com/was/v2/scans/'.$r['scan_id'].$suffix,array('timeout'=>8,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>2097152,'cookies'=>array(),'headers'=>array('Accept'=>'application/json','Content-Type'=>'application/json','X-ApiKeys'=>'accessKey='.$access.'; secretKey='.$secret.';')));}
             catch(\Throwable $e){return array('error'=>'Integração inacessível.');}

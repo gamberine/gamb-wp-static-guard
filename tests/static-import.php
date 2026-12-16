@@ -10,7 +10,7 @@ if (class_exists('ZipArchive')) {
         $zipPath = $root . '/bundle.zip';
         $dest = $root . '/destination';
         $base = 'https://example.test/site/';
-        $html = '<!doctype html><html><head><title>Portal</title><link rel="stylesheet" href="style.css"></head><body><main>Portal de teste</main></body></html>';
+        $html = '<!doctype html><html lang="pt-BR"><head><title>Portal</title><link rel="stylesheet" href="style.css"></head><body><main>Portal de teste</main></body></html>';
         $files = array('index.html'=>$html, 'style.css'=>'main{color:black}', View::RECEIPT=>json_encode(array('public_url'=>$base,'environment'=>'production')), '.htaccess'=>'Not copied');
         $zip = static function (array $entries) use ($zipPath): void {
             $archive = new ZipArchive();

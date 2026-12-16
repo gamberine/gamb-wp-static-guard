@@ -23,7 +23,7 @@ final class Gamb_Static_Auditor {
         if (in_array($code,array('runtime_error','system_path'),true)) {
             $cause=$stage==='origin'?'Erro ou informação interna já presente na resposta do site. O HTML isolado não identifica com segurança o componente responsável.':'Erro ou informação interna no HTML final. Compare com a origem antes de atribuir a falha ao site ou ao Static Guard.';
             $fix='Abra a página indicada na origem e consulte o log PHP no mesmo horário. O arquivo e a linha do log permitem identificar tema, plugin ou servidor. Corrija o componente apontado e repita a auditoria; se a origem estiver limpa, investigue o Static Guard.';
-        } elseif (in_array($code,array('native_class','native_style','native_css_variables','speculation_rules','source_annotation','unresolved_cms_reference'),true)) {
+        } elseif (in_array($code,array('native_class','native_style','native_css_variables','speculation_rules','source_annotation','unresolved_cms_reference','unsafe_target_blank','duplicate_id','missing_html_lang','missing_img_alt'),true)) {
             $cause='O resultado contém conteúdo que o tratamento do Static Guard deveria remover ou resolver. Pode haver falha do nosso plugin, configuração de preservação ou conteúdo inserido por outro componente; a causa precisa ser confirmada.';
             $fix='No documento indicado, localize o tipo de conteúdo descrito neste controle. Confira GUARD > Controles de exposição e Regras da auditoria. Repita a exportação e compare origem e resultado. Se persistir com a configuração correta, encaminhe este relatório como possível defeito do Static Guard; não desative o bloqueio para publicar.';
         } elseif (in_array($code,array('capture_failed','revalidation_failed'),true)) {
@@ -34,7 +34,7 @@ final class Gamb_Static_Auditor {
             $where='Processamento da exportação no Static Guard';
             $cause='Falha durante a execução do nosso plugin. O relatório não determina se houve defeito interno, limite do servidor ou conflito.';
             $fix='Consulte Arquivos e atividades e o log PHP no horário da operação. Confira limites de memória, tempo e permissões da pasta. Se os recursos estiverem corretos, encaminhe versão, etapa e relatório ao suporte do Static Guard para correção.';
-        } elseif (in_array($code,array('unprocessed_code','unresolved_shortcode','development_fallback','home_document_structure','accidental_home_404','sensitive_identifier'),true)) {
+        } elseif (in_array($code,array('unprocessed_code','unresolved_shortcode','development_fallback','home_document_structure','accidental_home_404','sensitive_identifier','unsafe_url_scheme'),true)) {
             $cause=$stage==='origin'?'Conteúdo ou estrutura inválida já na resposta do site. Tema e plugins que produzem a página precisam ser conferidos.':'Conteúdo ou estrutura inválida no resultado. Compare com a origem para confirmar se surgiu no tratamento do Static Guard.';
             $fix=self::catalog()[$code][2].' Abra o documento indicado, confira o template do tema e o plugin que gera esse conteúdo. Compare a origem com o resultado; se o problema surgir somente no resultado, investigue o Static Guard.';
         }
@@ -58,6 +58,11 @@ final class Gamb_Static_Auditor {
             'native_style'=>array('Estilos nativos','Confere estilos nativos fora da lista de preservação.','Revise a lista de estilos preservados na configuração da auditoria.'),
             'native_css_variables'=>array('Variáveis nativas de CSS','Confere variáveis de identidade removidas pelo tratamento.','Revise os estilos incorporados pelo tema e extensões.'),
             'source_annotation'=>array('Anotações de origem','Confere comentários e referências de mapas no HTML final.','Remova anotações de desenvolvimento e reexporte.'),
+            'unsafe_url_scheme'=>array('Esquema de URL inseguro','Detecta links ou ações com javascript: ou vbscript: no HTML final.','Substitua links javascript: por botões acessíveis e manipuladores em script confiável.'),
+            'unsafe_target_blank'=>array('Links externos sem isolamento','Confere rel="noopener" em todos os links target="_blank".','Ative a proteção de links externos ou adicione rel="noopener noreferrer" na origem.'),
+            'duplicate_id'=>array('IDs duplicados no DOM','Confere unicidade dos atributos id no documento HTML final.','Corrija IDs repetidos no template ou mantenha a desduplicação ativa.'),
+            'missing_html_lang'=>array('Idioma da raiz HTML','Confere a presença do atributo lang na tag <html>.','Defina o idioma do site no WordPress e mantenha a garantia de lang ativa.'),
+            'missing_img_alt'=>array('Texto alternativo de imagens','Confere o atributo alt em todas as tags <img> no HTML final.','Informe alt descritivo ou alt="" em imagens decorativas.'),
             'capture_failed'=>array('Captura HTTP','Uma página não pôde ser obtida com o contexto esperado.','Verifique a origem, os permalinks e o acesso HTTP local.'),
             'revalidation_failed'=>array('Revalidação da origem','A consulta ou o processamento da origem não terminou.','Execute o diagnóstico e consulte o registro de atividades.'),
             'export_processing_failed'=>array('Processamento da exportação','O processamento foi interrompido antes de concluir os controles.','Consulte os registros, corrija o impedimento e tente novamente.'),
@@ -88,6 +93,8 @@ final class Gamb_Static_Auditor {
                 if (!$head || !$head->getElementsByTagName('title')->length) { $codes[] = 'home_document_structure'; }
             }
             $allowed = Gamb_Static_Sanitizer::style_whitelist();
+            $seen_ids = array();
+            $missing_lang = false;
             foreach (Gamb_DOM_Parser::elements($document) as $element) {
                 foreach (preg_split('/\s+/', trim(Gamb_DOM_Parser::attribute($element, 'class'))) ?: array() as $class) {
                     if (Gamb_Static_Sanitizer::native_class($class)) { $codes[] = 'native_class'; break; }
@@ -96,7 +103,27 @@ final class Gamb_Static_Auditor {
                 if ('script' === $tag && 'speculationrules' === strtolower(Gamb_DOM_Parser::attribute($element, 'type'))) { $codes[] = 'speculation_rules'; }
                 if ('style' === $tag && preg_match('/^(wp-|global-styles|classic-theme|core-block)/i', Gamb_DOM_Parser::attribute($element, 'id')) && !in_array(Gamb_DOM_Parser::attribute($element, 'id'), $allowed, true)) { $codes[] = 'native_style'; }
                 if ('style' === $tag && preg_match('~:root\b[^{}]*\{[^{}]*--(?:wp--preset--|wp-admin-|wp-block-)~i', $element->textContent)) { $codes[] = 'native_css_variables'; }
+                if ('html' === $tag && Options::instance()->get('guard_dom_ensure_html_lang', true) && '' === trim(Gamb_DOM_Parser::attribute($element, 'lang'))) { $missing_lang = true; }
+                if ('img' === $tag && Options::instance()->get('guard_dom_img_accessibility', true) && !$element->hasAttribute('alt')) { $codes[] = 'missing_img_alt'; }
+                if ($element->hasAttribute('id') && Options::instance()->get('guard_dom_deduplicate_ids', true)) {
+                    $id_val = trim(Gamb_DOM_Parser::attribute($element, 'id'));
+                    if ('' !== $id_val) {
+                        if (isset($seen_ids[$id_val])) { $codes[] = 'duplicate_id'; }
+                        $seen_ids[$id_val] = true;
+                    }
+                }
+                if ('a' === $tag && '_blank' === strtolower(Gamb_DOM_Parser::attribute($element, 'target'))) {
+                    $rel_tokens = preg_split('/\s+/', strtolower(Gamb_DOM_Parser::attribute($element, 'rel'))) ?: array();
+                    if (!in_array('noopener', $rel_tokens, true)) { $codes[] = 'unsafe_target_blank'; }
+                }
+                foreach (array('href', 'src', 'action', 'formaction') as $url_attr) {
+                    $url_val = trim(Gamb_DOM_Parser::attribute($element, $url_attr));
+                    if ('' !== $url_val && preg_match('/^(?:javascript|vbscript):/i', preg_replace('/[\x00-\x20]+/', '', $url_val))) {
+                        $codes[] = 'unsafe_url_scheme';
+                    }
+                }
             }
+            if ($missing_lang) { $codes[] = 'missing_html_lang'; }
             if (preg_match('~<!--|/\*[#@]\s*source(?:Mapping)?URL=~i', $html)) { $codes[] = 'source_annotation'; }
         }
         return array_values(array_unique($codes));
@@ -112,7 +139,7 @@ final class Gamb_Static_Auditor {
         $applied=array('runtime_error','system_path','unprocessed_code','sensitive_identifier','development_fallback');
         if (self::shortcodes()) { $applied[]='unresolved_shortcode'; }
         if ($home) { $applied[]='accidental_home_404'; }
-        if ($final) { $applied=array_merge($applied,array('unresolved_cms_reference','native_class','speculation_rules','native_style','native_css_variables','source_annotation')); if ($home) { $applied[]='home_document_structure'; } }
+        if ($final) { $applied=array_merge($applied,array('unresolved_cms_reference','native_class','speculation_rules','native_style','native_css_variables','source_annotation','unsafe_url_scheme','unsafe_target_blank','duplicate_id','missing_html_lang','missing_img_alt')); if ($home) { $applied[]='home_document_structure'; } }
         foreach ($applied as $code) { self::$controls[$code]['checked']=(self::$controls[$code]['checked']??0)+1; self::$controls[$code]['failed']=(self::$controls[$code]['failed']??0)+(in_array($code,$codes,true)?1:0); }
         if (count(self::$records)<5000) { self::$records[]=array('source'=>self::safe_source($source),'stage'=>$final?'final':'origin','success'=>!$codes,'checks'=>count($applied),'failures'=>$codes); }
         if (!$codes) { if ($final) { self::$documents++; } return; }
@@ -201,7 +228,9 @@ final class Gamb_Static_Auditor {
             foreach ($probe_urls as $kind => $url) {
                 Operation_Progress::phase('audit',$kind==='home' ? 1 : 2,$phases,0,1,'Auditando a origem: '.$kind.'.');
                 $args = array('timeout' => 25, 'redirection' => 0, 'limit_response_size' => 5242880, 'headers' => array('X-Gamb-Static-Export' => Frontend_Policy::export_context_token()));
-                $response = 'error' === $kind ? Frontend_Policy::request_error_capture($url, $args) : wp_remote_get($url, $args);
+                $response = class_exists(Origin_Transport::class)
+                    ? Origin_Transport::get($url, $args, 'error' === $kind)
+                    : ('error' === $kind ? Frontend_Policy::request_error_capture($url, $args) : wp_remote_get($url, $args));
                 if (is_wp_error($response) || !Static_Engine::get_instance()->capture_response_is_valid($url, wp_remote_retrieve_response_code($response), wp_remote_retrieve_header($response, 'x-gamb-static-context'), 'error' === $kind)) { throw new \RuntimeException('Contexto da origem incompatível com a revalidação.'); }
                 $html = (string)wp_remote_retrieve_body($response);
                 self::assert_safe($html, $url, 'home' === $kind);

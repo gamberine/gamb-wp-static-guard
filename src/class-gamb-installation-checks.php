@@ -61,14 +61,14 @@ class Installation_Checks {
                 $processor->set_attribute( 'content', trim( $content, ' ,' ) . ( trim( $content, ' ,' ) ? ', ' : '' ) . 'noindex' );
             }
             $html = $processor->get_updated_html();
-            return $has_robots ? $html : preg_replace( '~</head\s*>~i', '<meta name="robots" content="noindex" />' . "\n</head>", $html, 1 );
+            return $has_robots ? $html : preg_replace( '~</head\s*>~i', '<meta name="robots" content="noindex">' . "\n</head>", $html, 1 );
         }
         if ( ! $is_home || ! Options::instance()->get( 'ensure_home_canonical', true ) ) { return $html; }
         $processor = new \WP_HTML_Tag_Processor( $html );
         while ( $processor->next_tag( 'LINK' ) ) {
             if ( in_array( 'canonical', preg_split( '/\s+/', strtolower( (string) $processor->get_attribute( 'rel' ) ) ), true ) ) { return $html; }
         }
-        return preg_replace( '~</head\s*>~i', '<link rel="canonical" href="' . esc_url( home_url( '/' ) ) . '" />' . "\n</head>", $html, 1 );
+        return preg_replace( '~</head\s*>~i', '<link rel="canonical" href="' . esc_url( home_url( '/' ) ) . '">' . "\n</head>", $html, 1 );
     }
 
     public static function external_url( $url ) {
@@ -91,14 +91,14 @@ class Installation_Checks {
             $html = preg_replace_callback( '~<link\b(?:[^>"\x27]|"[^"]*"|\x27[^\x27]*\x27)*>~i', static fn( $m ) => self::canonical_tag( $m[0] ) ? '' : $m[0], $html );
             $path = preg_replace( '~(?:^|/)index\.html$~', '/', str_replace( '\\', '/', $rel_file ) );
             $canonical = Static_Engine::get_instance()->public_base_url() . ltrim( $path, '/' );
-            $html = preg_replace( '~</head\s*>~i', '<link rel="canonical" href="' . esc_url( $canonical ) . '" />' . "\n</head>", $html, 1 );
+            $html = preg_replace( '~</head\s*>~i', '<link rel="canonical" href="' . esc_url( $canonical ) . '">' . "\n</head>", $html, 1 );
         }
         if ( self::preview_destination() ) {
             $html = preg_replace_callback( '~<meta\b(?:[^>"\x27]|"[^"]*"|\x27[^\x27]*\x27)*>~i', static function( $m ) {
                 $tag = new \WP_HTML_Tag_Processor( $m[0] );
                 return $tag->next_tag( 'META' ) && 'robots' === strtolower( (string) $tag->get_attribute( 'name' ) ) ? '' : $m[0];
             }, $html );
-            $html = preg_replace( '~</head\s*>~i', '<meta name="robots" content="noindex, nofollow" />' . "\n</head>", $html, 1 );
+            $html = preg_replace( '~</head\s*>~i', '<meta name="robots" content="noindex, nofollow">' . "\n</head>", $html, 1 );
         }
         return $html;
     }
@@ -276,7 +276,7 @@ class Installation_Checks {
                 7=>'O PHP não conectou à origem. Confira a porta, a rota e o firewall do servidor.',
                 28=>'A origem excedeu o tempo de resposta. Confira os logs e a disponibilidade do PHP e do proxy.',
                 35=>'Falha na negociação TLS. Confira a configuração HTTPS da origem.',
-                60=>'O PHP não confiou no certificado. Confira a cadeia TLS e as autoridades certificadoras instaladas.',
+                60=>'O PHP não confiou no certificado. Instale a CA na cadeia do sistema ou configure GAMB_CA_BUNDLE no servidor.',
             );
             return 'cURL ' . $matches[1] . '. ' . ($hints[(int)$matches[1]] ?? 'Confira o acesso do PHP ao endereço da origem.');
         }
@@ -333,7 +333,9 @@ class Installation_Checks {
         foreach ( $probe_urls as $kind => $url ) {
             Operation_Progress::phase('diagnostics','home' === $kind ? 2 : 3,4,0,1,'Consultando a origem: ' . $kind . '.');
             $args = array( 'timeout' => 15, 'redirection' => 0, 'limit_response_size' => 2097152, 'headers' => array( 'X-Gamb-Static-Export' => Frontend_Policy::export_context_token() ) );
-            $response = 'error' === $kind ? Frontend_Policy::request_error_capture( $url, $args ) : wp_remote_get( $url, $args );
+            $response = class_exists( Origin_Transport::class )
+                ? Origin_Transport::get( $url, $args, 'error' === $kind )
+                : ( 'error' === $kind ? Frontend_Policy::request_error_capture( $url, $args ) : wp_remote_get( $url, $args ) );
             $label = $kind === 'home' ? 'Home da origem' : 'Página 404 da origem';
             if (is_wp_error($response)) {
                 $add($kind, 'error', $label . ' inacessível. ' . self::origin_transport_error($response), 'Comunicação', 'origin');
@@ -342,7 +344,15 @@ class Installation_Checks {
             $status = (int) wp_remote_retrieve_response_code( $response );
             $context = wp_remote_retrieve_header( $response, 'x-gamb-static-context' );
             $valid = Static_Engine::get_instance()->capture_response_is_valid( $url, $status, $context, 'error' === $kind );
-            $detail = $valid ? ', contexto WordPress confirmado.' : ', contexto incompatível com a publicação.';
+            $mode_note = '';
+            if ( $valid && class_exists( Origin_Transport::class ) ) {
+                if ( 'loopback_authenticated' === Origin_Transport::last_mode() ) {
+                    $mode_note = ' via loopback local autenticado';
+                } elseif ( 'https_system_ca' === Origin_Transport::last_mode() ) {
+                    $mode_note = ' com cadeia CA do sistema verificada';
+                }
+            }
+            $detail = $valid ? ', contexto WordPress confirmado' . $mode_note . '.' : ', contexto incompatível com a publicação.';
             if ( 'error' === $kind && ! $valid ) {
                 $detail = self::error_capture_detail( $status, $context );
             } elseif (!$valid) {

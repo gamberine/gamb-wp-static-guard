@@ -29,7 +29,8 @@ class Admin_Controller
         add_action('rest_api_init', array($this, 'register_rest_routes'));
         add_action('admin_bar_menu', array($this, 'register_admin_bar_node'), 100);
         add_action('add_meta_boxes', array($this, 'register_single_push_meta_box'));
-        add_filter('plugin_action_links_gamb-wp-static-guard/gamb-wp-static-guard.php', array($this, 'add_plugin_action_links'));
+        $plugin_file = class_exists(Gamb_GitHub_Updater::class) ? Gamb_GitHub_Updater::instance()->installed_plugin_file() : 'gamb-wp-static-guard/gamb-wp-static-guard.php';
+        add_filter('plugin_action_links_' . $plugin_file, array($this, 'add_plugin_action_links'));
     }
     public function add_plugin_action_links($links)
     {
@@ -219,12 +220,12 @@ class Admin_Controller
     {
         $updater = Gamb_GitHub_Updater::instance();
         $release = $updater->latest();
-        return rest_ensure_response(array('installed' => GAMB_STATIC_WP_VERSION, 'latest' => $release['version'] ?? null, 'update_available' => $release && version_compare($release['version'], GAMB_STATIC_WP_VERSION, '>'), 'audit' => get_option(Gamb_Static_Auditor::REPORT_OPTION, array()), 'audit_pending' => (bool) get_option(Gamb_Static_Auditor::PENDING_OPTION, false)) + self::github_token_status());
+        return rest_ensure_response(array('installed' => GAMB_STATIC_WP_VERSION, 'latest' => $release['version'] ?? null, 'version_order' => isset($release['version']) ? version_compare(GAMB_STATIC_WP_VERSION, $release['version']) : null, 'update_available' => $release && version_compare($release['version'], GAMB_STATIC_WP_VERSION, '>'), 'audit' => get_option(Gamb_Static_Auditor::REPORT_OPTION, array()), 'audit_pending' => (bool) get_option(Gamb_Static_Auditor::PENDING_OPTION, false)) + self::github_token_status());
     }
     public function rest_check_updates()
     {
-        if (! current_user_can('update_plugins')) {
-            return new \WP_Error('forbidden', 'A verificação requer permissão para atualizar plugins.', array('status' => 403));
+        if (! current_user_can('update_plugins') && ! current_user_can(is_multisite() ? 'manage_network_plugins' : 'manage_options')) {
+            return new \WP_Error('forbidden', 'A verificação requer permissão administrativa.', array('status' => 403));
         }
         $updater = Gamb_GitHub_Updater::instance();
         try {
@@ -237,7 +238,9 @@ class Admin_Controller
         if (! $release) {
             return new \WP_Error('github_unavailable', 'Não foi possível consultar uma release estável. Verifique repositório, token, conectividade e limite da API.', array('status' => 422));
         }
-        wp_update_plugins();
+        if (current_user_can('update_plugins')) {
+            wp_update_plugins();
+        }
         return $this->rest_security_status();
     }
     public function rest_audit()
@@ -721,7 +724,7 @@ class Admin_Controller
                         <div class="gamb-callout gamb-project-mode">
                             <h3>Conteúdo na URL principal da instalação</h3>
                             <p>Endereço da origem <a href="<?php echo esc_url(home_url('/')); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html(home_url('/')); ?></a></p>
-                            <p data-public-site-status><?php echo esc_html(Publication_View::status()['message']); ?></p>
+                            <p data-public-site-status data-public-site-mode="<?php echo esc_attr($options['public_site_mode']); ?>"><?php echo esc_html(Publication_View::status()['message']); ?></p>
                             <?php if ($options['public_site_mode'] === 'wordpress'): ?><button type="button" class="button" data-activate-static>Ativar entrega estática na URL principal</button><?php endif; ?>
                             <p class="gamb-help">A URL principal usa a entrega local validada para o endereço da origem. O destino da próxima exportação pode ser configurado abaixo.</p>
                             <?php if (Publication_Destination::last_valid_configuration()): ?><button type="button" class="button" data-restore-settings>Restaurar configuração da última entrega completa</button><?php endif; ?>
@@ -858,14 +861,15 @@ class Admin_Controller
                         <h2 id="gamb-updates-heading">Atualizações do plugin</h2>
                         <p>As versões são consultadas no GitHub Releases. A instalação e a ativação das atualizações automáticas utilizam os controles nativos do WordPress.</p>
                         <p class="gamb-update-status" role="status" aria-live="polite">
-                            <span data-update-status>Instalada: <?php echo esc_html(GAMB_STATIC_WP_VERSION); ?>.</span>
-                            <span class="gamb-token-status">Token: <span class="gamb-badge" data-token-badge data-tone="<?php echo $token['token_configured'] ? 'success' : 'neutral'; ?>"><?php echo $token['token_configured'] ? 'configurado' : 'não configurado'; ?></span></span>
+                            <span class="gamb-version-item">Instalada: <span class="gamb-badge gamb-version-tag" data-installed-version data-tone="neutral"><?php echo esc_html(GAMB_STATIC_WP_VERSION); ?></span></span>
+                            <span class="gamb-version-item">GitHub: <span class="gamb-badge gamb-version-tag" data-github-version data-tone="neutral">Aguardando consulta</span></span>
+                            <span data-update-status hidden>Atualização disponível no WordPress.</span>
                         </p>
                         <div class="gamb-action-row">
                         <button type="button" class="button" data-check-updates>Verificar atualizações agora</button>
                         <a class="button" href="<?php echo esc_url(admin_url('plugins.php')); ?>">Gerenciar atualizações no WordPress</a>
                         </div>
-                        <div class="gamb-form-grid">
+                        <div class="gamb-form-grid gamb-github-update-grid">
                         <div><?php $this->input('github_update_repository', 'Repositório GitHub no formato owner/repo', $options); ?>
                         <p class="gamb-help">O identificador owner/repo indica onde consultar as releases.</p></div>
                         <div>
@@ -877,8 +881,9 @@ class Admin_Controller
                             <button type="button" class="button gamb-button-danger gamb-token-remove" data-remove-github-token aria-label="Remover token salvo" title="Remover token salvo" <?php disabled(! $token['token_configured'] || $token['token_locked']); ?>>
                                 <span class="dashicons dashicons-trash" aria-hidden="true"></span>
                             </button>
+                            <span class="gamb-token-status" role="status">Token: <span class="gamb-badge" data-token-badge data-tone="<?php echo $token['token_configured'] ? 'success' : 'neutral'; ?>"><?php echo $token['token_configured'] ? 'configurado' : 'não configurado'; ?></span></span>
                         </div>
-                        <p id="gamb-github-token-help" class="gamb-help"><?php if (defined('GAMB_GITHUB_TOKEN')) : ?>Credencial gerenciada no servidor por <code>GAMB_GITHUB_TOKEN</code>.<?php else : ?>Para adicionar, preencha o campo e salve. Para trocar, remova o token atual primeiro.<?php endif; ?></p>
+                        <p id="gamb-github-token-help" class="gamb-help"><?php if (defined('GAMB_GITHUB_TOKEN')) : ?>Credencial gerenciada no servidor por <code>GAMB_GITHUB_TOKEN</code>.<?php else : ?>Para adicionar, preencha o campo e salve. Para trocar, remova o token.<?php endif; ?></p>
                         </div></div>
                     </section>
                     <section class="gamb-panel" id="panel-audit" data-settings-panel hidden>

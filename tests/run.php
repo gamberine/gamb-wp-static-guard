@@ -42,6 +42,8 @@ function wp_mkdir_p($path) {
 }
 require dirname( __DIR__ ) . '/src/class-gamb-storage.php';
 require dirname( __DIR__ ) . '/src/class-gamb-options.php';
+require dirname( __DIR__ ) . '/src/class-gamb-tls-trust.php';
+require dirname( __DIR__ ) . '/src/class-gamb-origin-transport.php';
 require dirname( __DIR__ ) . '/src/class-gamb-publication-destination.php';
 require dirname( __DIR__ ) . '/src/class-gamb-admin-insights.php';
 require dirname( __DIR__ ) . '/src/class-gamb-guard-suite.php';
@@ -225,4 +227,6 @@ expect(str_contains($mail_options->get('archive_status_messages')[0]['message'],
 require __DIR__ . '/storage.php';
 require __DIR__ . '/static-import.php';
 require __DIR__ . '/hsts.php';
+require __DIR__ . '/tls-origin-transport.php';
+require __DIR__ . '/html-audit-strict.php';
 echo $checks . " verificações independentes concluídas.\n";

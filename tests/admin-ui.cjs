@@ -95,7 +95,7 @@ function element(tag) {
     setAttribute(name,value){this.attributes[name]=value;},addEventListener(name,callback){this.listeners[name]=callback;}};
 }
 const nodes={};
-for(const selector of ['[data-publication-badge]','[data-publication-message]','[data-section-badge="static"]','[data-section-badge="guard"]','[data-backup-list]','[data-update-status]','[data-token-badge]','#gamb-github-token','[data-remove-github-token]'])nodes[selector]=element('div');
+for(const selector of ['[data-publication-badge]','[data-publication-message]','[data-section-badge="static"]','[data-section-badge="guard"]','[data-backup-list]','[data-update-status]','[data-installed-version]','[data-github-version]','[data-token-badge]','#gamb-github-token','[data-remove-github-token]'])nodes[selector]=element('div');
 const publication={label:'Atualizado',tone:'success',message:'Entrega registrada.',sections:{static:{label:'Atenção',tone:'warning',message:'Diagnóstico com alerta.'},guard:{label:'Impedimento',tone:'error',message:'Auditoria reprovada.',target:'publication-audit'}}};
 const rows=[{filename:'fixture.sql',created_at:'23/11/2026',size_formatted:'1 MB',download_url:'https://example.test/download?file=fixture.sql'}];
 let confirmations=0,deletions=0,tokenRemovals=0,confirmToken=false;
@@ -112,6 +112,20 @@ for(const name of ['sectionBadges','publication','backups','githubTokenState','r
   assert(line,'Função ausente: '+name);vm.runInContext(line,context);
 }
 (async()=>{
+  for (const [installed,latest,version_order,installedTone,githubTone,pulse] of [
+    ['5.6.8-rc.2','5.6.7',1,'success','error','false'],
+    ['5.6.8-rc.2','5.6.8',-1,'error','success','true'],
+    ['5.6.8','5.6.8',0,'success','success','false'],
+    ['5.6.8',null,null,'neutral','neutral','false'],
+  ]) {
+    context.security({installed,latest,version_order,update_available:version_order===-1});
+    const local=nodes['[data-installed-version]'], remote=nodes['[data-github-version]'];
+    assert.equal(local.textContent,installed);
+    assert.equal(local.dataset.tone,installedTone);
+    assert.equal(remote.dataset.tone,githubTone);
+    assert.equal(remote.dataset.pulse,pulse);
+    assert.equal(nodes['[data-update-status]'].hidden,version_order!==-1);
+  }
   await context.publication();
   assert.equal(nodes['[data-section-badge="static"]'].dataset.tone,'warning');
   assert.equal(nodes['[data-section-badge="guard"]'].textContent,'Impedimento');

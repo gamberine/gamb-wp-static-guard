@@ -16,11 +16,14 @@ final class Gamb_Static_Sanitizer {
     }
     public static function clean_css(string $css): string {
         $css = preg_replace('~/\*[#@]\s*source(?:Mapping)?URL=.*?\*/~is', '', $css);
+        if (Options::instance()->get('guard_hide_theme_identity', true) && class_exists(Gamb_Security_Suite::class)) {
+            $css = (string)Gamb_Security_Suite::strip_non_license_comments((string)$css);
+        }
         return (string)preg_replace_callback('~(:root\b[^{}]*\{)([^{}]*)(\})~i', static function(array $match): string {
             $declarations = preg_split('/;(?=(?:[^"\x27]*["\x27][^"\x27]*["\x27])*[^"\x27]*$)/', $match[2]) ?: array();
             $keep = array_filter($declarations, static fn(string $declaration): bool => !preg_match('/^\s*--(?:wp--preset--|wp-admin-|wp-block-)[^:]*:/i', $declaration));
             return $match[1] . implode(';', $keep) . $match[3];
-        }, $css);
+        }, (string)$css);
     }
 
     public static function has_parser_time_scripts(object $document): bool {
@@ -37,13 +40,42 @@ final class Gamb_Static_Sanitizer {
         $guard = Gamb_Security_Suite::get_instance();
         $html = $guard->rewrite_wp_paths_to_tokens($html);
         $document = Gamb_DOM_Parser::parse($html);
+        $opts = Options::instance();
         $allowed = self::style_whitelist(); $origins = array();
         $preserve_script_order = self::has_parser_time_scripts($document);
         $head = $document->getElementsByTagName('head')->item(0);
+        $seen_ids = array();
+        $ensure_lang = (bool)$opts->get('guard_dom_ensure_html_lang', true);
+        $dedupe_ids = (bool)$opts->get('guard_dom_deduplicate_ids', true);
+        $img_a11y = (bool)$opts->get('guard_dom_img_accessibility', true);
+        $fix_aria = (bool)$opts->get('guard_dom_fix_orphan_aria', true);
+        $site_lang = function_exists('get_bloginfo') ? trim((string)get_bloginfo('language')) : 'pt-BR';
+        if ('' === $site_lang) { $site_lang = 'pt-BR'; }
         foreach (Gamb_DOM_Parser::elements($document) as $element) {
             $tag = strtolower($element->tagName);
             if (('script' === $tag && 'speculationrules' === strtolower(Gamb_DOM_Parser::attribute($element, 'type'))) || ('style' === $tag && preg_match('/^(wp-|global-styles|classic-theme|core-block)/i', Gamb_DOM_Parser::attribute($element, 'id')) && !in_array(Gamb_DOM_Parser::attribute($element, 'id'), $allowed, true)) || ('meta' === $tag && 'generator' === strtolower(Gamb_DOM_Parser::attribute($element, 'name'))) || ('link' === $tag && preg_match('/(?:^|\s)(?:EditURI|wlwmanifest|shortlink)(?:\s|$)/i', Gamb_DOM_Parser::attribute($element, 'rel')))) {
                 if ($element->parentNode !== null) { $element->parentNode->removeChild($element); } continue;
+            }
+            if ('html' === $tag && $ensure_lang && '' === trim(Gamb_DOM_Parser::attribute($element, 'lang'))) {
+                $element->setAttribute('lang', $site_lang);
+            }
+            if ($element->hasAttribute('id')) {
+                $id_val = trim(Gamb_DOM_Parser::attribute($element, 'id'));
+                if ('' !== $id_val) {
+                    if ($dedupe_ids && isset($seen_ids[$id_val])) {
+                        $seen_ids[$id_val]++;
+                        $new_id = $id_val . '-' . $seen_ids[$id_val];
+                        while (isset($seen_ids[$new_id])) { $seen_ids[$id_val]++; $new_id = $id_val . '-' . $seen_ids[$id_val]; }
+                        $element->setAttribute('id', $new_id);
+                        $seen_ids[$new_id] = 1;
+                    } else {
+                        $seen_ids[$id_val] = 1;
+                    }
+                }
+            }
+            if ('img' === $tag && $img_a11y) {
+                if (!$element->hasAttribute('alt')) { $element->setAttribute('alt', ''); }
+                if (!$element->hasAttribute('decoding')) { $element->setAttribute('decoding', 'async'); }
             }
             if ($element->hasAttribute('class')) {
                 $classes = array_filter(preg_split('/\s+/', trim(Gamb_DOM_Parser::attribute($element, 'class'))) ?: array(), static fn(string $class): bool => !self::native_class($class));
@@ -90,6 +122,27 @@ final class Gamb_Static_Sanitizer {
                 }
             }
         }
+        if ($fix_aria) {
+            foreach (Gamb_DOM_Parser::elements($document) as $element) {
+                foreach (array('aria-labelledby', 'aria-describedby') as $aria_attr) {
+                    if (!$element->hasAttribute($aria_attr)) { continue; }
+                    $tokens = array_values(array_filter(preg_split('/\s+/', trim(Gamb_DOM_Parser::attribute($element, $aria_attr))) ?: array()));
+                    $valid = array_values(array_filter($tokens, static fn(string $ref): bool => isset($seen_ids[$ref])));
+                    if ($valid) {
+                        if (count($valid) !== count($tokens)) { $element->setAttribute($aria_attr, implode(' ', $valid)); }
+                    } else {
+                        $element->removeAttribute($aria_attr);
+                        if ('aria-labelledby' === $aria_attr && !$element->hasAttribute('aria-label')) {
+                            $role = strtolower(Gamb_DOM_Parser::attribute($element, 'role'));
+                            $tag = strtolower($element->tagName);
+                            if ('dialog' === $tag || 'dialog' === $role || 'alertdialog' === $role || 'true' === strtolower(Gamb_DOM_Parser::attribute($element, 'aria-modal'))) {
+                                $element->setAttribute('aria-label', 'Diálogo');
+                            }
+                        }
+                    }
+                }
+            }
+        }
         self::clean_text_nodes($document);
         if ($head) {
             $existing = array();
@@ -129,7 +182,8 @@ final class Gamb_Static_Sanitizer {
         $key = 'gamb_sri_' . get_option('gamb_wp_static_guard_sri_epoch', '0') . '_' . hash('sha256', $url);
         $cached = get_transient($key);
         if (is_string($cached) && preg_match('/^sha384-[A-Za-z0-9+\/]{64}$/D', $cached)) { return $cached; }
-        $response = wp_safe_remote_get($url, array('timeout' => 15, 'redirection' => 0, 'limit_response_size' => 5242881, 'headers' => array('Accept-Encoding' => 'identity')));
+        $request_args = array('timeout' => 15, 'redirection' => 0, 'limit_response_size' => 5242881, 'headers' => array('Accept-Encoding' => 'identity'));
+        $response = class_exists(TLS_Trust::class) ? TLS_Trust::get($url, $request_args, true) : wp_safe_remote_get($url, $request_args);
         $status = is_wp_error($response) ? 0 : (int)wp_remote_retrieve_response_code($response);
         if (200 !== $status) {
             $host = strtolower((string)($parts['host'] ?? ''));
