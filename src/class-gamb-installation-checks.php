@@ -105,7 +105,7 @@ class Installation_Checks {
         $destination = Static_Engine::get_instance()->public_base_url();
         while ( $processor->next_tag( 'META' ) ) {
             $name = strtolower( (string) ( $processor->get_attribute( 'property' ) ?: $processor->get_attribute( 'name' ) ) );
-            if ( ! preg_match( '/^(?:og:(?:url|image(?::url|:secure_url)?|video(?::url|:secure_url)?|audio(?::url|:secure_url)?)|twitter:(?:url|image(?::src)?|player(?::stream)?))$/D', $name ) ) { continue; }
+            if ( ! preg_match( '/^(?:og:(?:url|image(?::url|:secure_url)?|video(?::url|:secure_url)?|audio(?::url|:secure_url)?)|twitter:(?:url|image(?::src)?|player(?::stream)?)|msapplication-tileimage)$/D', $name ) ) { continue; }
             $value = $processor->get_attribute( 'content' );
             if ( ! is_string( $value ) || $value === '' ) { continue; }
             $absolute = \WP_Http::make_absolute_url( $value, $source . $rel_file );

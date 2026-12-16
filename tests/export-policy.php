@@ -42,6 +42,13 @@ if (!function_exists('current_user_can')) {
                 .'<meta property="og:url" content="https://example.test/site/news/">'
                 .'<meta name="twitter:image" content="https://example.test/site/v/social.png">'
                 .'<script type="application/ld+json">{"url":"https://example.test/site/news/"}</script>';
+            $tile = '<meta name="msapplication-TileImage" content="https://example.test/site/wp-content/uploads/cropped-favicon-270x270.png">';
+            $metadataTile = \GambWPStaticGuard\Output_Inventory::markup($tile, static function ($url, $kind, $element) {
+                if ($kind !== 'metadata-image' || $element !== 'meta[msapplication-tileimage]') { throw new \RuntimeException('TileImage nao reconhecido como imagem.'); }
+                return 'https://example.test/site/v/tile.png';
+            });
+            expect(str_contains($metadataTile,'/v/tile.png') && !str_contains($metadataTile,'/wp-content/'),'TileImage entra na mesma reescrita de imagens do exportador.');
+            $metadata .= $metadataTile;
             foreach (array('relative','absolute','offline') as $mode) {
                 $options->set('destination_url_type',$mode)->set('relative_path','preview')->set('destination_host','preview.test');
                 $rewritten=$engine->apply_url_replacement_mode($metadata.'<a href="https://example.test/site/news/">News</a>','news/index.html');

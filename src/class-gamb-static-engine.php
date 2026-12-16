@@ -613,7 +613,7 @@ class Static_Engine {
 				$tag = $match[1] ?? $match[0];
 				$pattern = isset( $match[1] )
 					? '~\s+type\s*=\s*(?:"application/ld\+json"|\x27application/ld\+json\x27|application/ld\+json)(?=\s|/?>)~i'
-					: '~\s+(?:property\s*=\s*(?:"og:[^"]*"|\x27og:[^\x27]*\x27|og:[^\s>]+)|name\s*=\s*(?:"twitter:[^"]*"|\x27twitter:[^\x27]*\x27|twitter:[^\s>]+))~i';
+					: '~\s+(?:property\s*=\s*(?:"og:[^"]*"|\x27og:[^\x27]*\x27|og:[^\s>]+)|name\s*=\s*(?:"twitter:[^"]*"|\x27twitter:[^\x27]*\x27|twitter:[^\s>]+|["\x27]?msapplication-tileimage["\x27]?(?=\s|/?>)))~i';
 				if ( ! preg_match( $pattern, $tag ) ) { return $match[0]; }
 				$key = '<!--GAMB_METADATA_' . count( $metadata ) . '-->';
 				$metadata[$key] = $match[0];

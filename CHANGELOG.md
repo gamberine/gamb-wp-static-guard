@@ -2,6 +2,11 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 6.0.1 - 16/12/2026
+
+- Trata msapplication-TileImage como imagem de metadados na conversao e no inventario, preservando o favicon sem publicar uma rota interna.
+- Mostra a localizacao das referencias residuais no HTML sem registrar seus valores.
+
 ## 6.0.0 - 16/12/2026
 
 - Inventário de páginas e recursos com referências HTML, srcset, CSS, SVG e atributos data-* declarados; aliases /v/ passam a arquivos estáticos com extensão, sem substituição cega de JavaScript ou navegação externa.
