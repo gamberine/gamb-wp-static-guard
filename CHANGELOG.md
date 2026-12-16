@@ -2,6 +2,13 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 5.6.8 - 16/12/2026
+
+- Mostra a versão instalada e a versão estável do GitHub com comparação semântica no painel. O status da credencial aparece junto dos controles do token.
+- Permite buscar atualizações na lista de plugins do WordPress e mostra a ação de instalação quando há uma release mais recente e o usuário tem permissão.
+- Corrige a inicialização da conversão, indica a gravidade de cada item do diagnóstico e reforça a sanitização e a auditoria do HTML exportado.
+- Usa autoridades certificadoras confiáveis na captura HTTPS, aceita transporte local com prova autenticada nas configurações previstas e atualiza o MU-plugin de proteção da origem.
+
 ## 5.6.8-rc.4 - 15/12/2026
 
 - Exibe a gravidade de cada item do diagnóstico em uma etiqueta independente da categoria.

@@ -1048,7 +1048,7 @@ class Gamb_Security_Suite {
 		$directory = defined( 'WPMU_PLUGIN_DIR' ) ? WPMU_PLUGIN_DIR : WP_CONTENT_DIR . '/mu-plugins';
 		if ( ! wp_mkdir_p( $directory ) || ! is_writable( $directory ) ) { return false; }
 		$file = trailingslashit( $directory ) . 'gamb-static-origin-shield.php';
-		$version = defined( 'GAMB_STATIC_WP_VERSION' ) ? GAMB_STATIC_WP_VERSION : '5.6.8-rc.2';
+		$version = defined( 'GAMB_STATIC_WP_VERSION' ) ? GAMB_STATIC_WP_VERSION : '5.6.8';
 		$code = <<<PHP
 <?php
 /** Plugin Name: Gamb WP Static Guard - Proteção da origem
