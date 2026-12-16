@@ -1,4 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process');
+const {createHash}=require('node:crypto');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'runtime/autonomous'),out=path.join(root,'browser');fs.mkdirSync(out,{recursive:true});
 async function start(directory){
@@ -20,6 +21,17 @@ async function start(directory){
     for(const width of [1440,768,390]){
      await page.setViewportSize({width,height:900});const response=await page.goto(server.base+'/release/');assert.equal(response.status(),200);
      await page.waitForFunction(expected=>window.fixtureReady===expected,name);
+     if(width===1440){
+      for(const [selector,urlAttribute] of [['link[rel=stylesheet]','href'],['script[src]:not(#gamb-static-search)','src']]){
+       const resource=page.locator(selector).first();
+       const url=new URL(await resource.getAttribute(urlAttribute),page.url());
+       const file=await context.request.get(url.href);
+       assert.equal(file.status(),200);
+       assert.equal(await resource.getAttribute('integrity'),'sha384-'+createHash('sha384').update(await file.body()).digest('base64'));
+       assert.equal(await resource.getAttribute('crossorigin'),'anonymous');
+      }
+      assert.equal(await page.locator('body').evaluate(node=>getComputedStyle(node).fontSize),name==='alpha'?'16px':'18px');
+     }
      await page.waitForFunction(()=>Array.from(document.images).every(image=>image.complete&&image.naturalWidth>0));
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Reflow '+name+' '+width);
      if(name==='alpha'){

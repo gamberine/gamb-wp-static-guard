@@ -99,19 +99,43 @@ if (!function_exists('current_user_can')) {
             $dir=sys_get_temp_dir().'/gamb-final-sri-'.bin2hex(random_bytes(8)); mkdir($dir.'/v',0777,true);
             try {
                 file_put_contents($dir.'/v/final.css','body{color:green}');
-                $asset='<link rel="stylesheet" href="/preview/v/final.css" crossorigin="anonymous" integrity="old">';
+                file_put_contents($dir.'/v/final.js','window.sriExample = true;');
+                $asset = '<link rel="stylesheet" href="/preview/v/final.css" media="screen">';
+                $script = "<script async defer src='../v/final.js?rev=2' crossorigin='use-credentials'></script>";
+                $existing = '<link rel="stylesheet" href="/preview/v/final.css" crossorigin="anonymous" integrity="old">';
+                $hash = 'sha384-'.base64_encode(hash_file('sha384',$dir.'/v/final.css',true));
+                $js_hash = 'sha384-'.base64_encode(hash_file('sha384',$dir.'/v/final.js',true));
                 $options->set('refresh_local_integrity',true)->set('disable_local_integrity',false);
-                $refreshed=ExportChecks::refresh_integrity($asset,$dir);
-                $hash='sha384-'.base64_encode(hash_file('sha384',$dir.'/v/final.css',true));
-                expect(str_contains($refreshed,$hash) && !str_contains($refreshed,'crossorigin'),'SHA-384 usa bytes finais sem CORS desnecessário.');
+                $hashes = array();
+                $refreshed = ExportChecks::refresh_integrity($asset,$dir,'index.html',$hashes);
+                expect(str_contains($refreshed,$hash) && str_contains($refreshed,'crossorigin="anonymous"') && str_contains($refreshed,'media="screen"'),'Adicionar SRI e crossorigin sem alterar media.');
+                $updated_script = ExportChecks::refresh_integrity($script,$dir,'news/index.html',$hashes);
+                expect(str_contains($updated_script,$js_hash) && str_contains($updated_script,"async defer src='../v/final.js?rev=2' crossorigin='use-credentials'"),'Resolver script aninhado e preservar os atributos e as aspas existentes.');
+                $second = ExportChecks::refresh_integrity(str_replace('/preview/v/', '../v/', $asset),$dir,'news/index.html',$hashes);
+                expect(str_contains($second,$hash) && count($hashes)===2,'Reutilizar um hash por caminho físico entre páginas.');
+                expect(ExportChecks::refresh_integrity($existing,$dir)===$existing,'Preservar o SRI e o crossorigin já declarados na geração padrão.');
+                $skipped = '<script>const x=1;</script><script src="data:text/javascript,x"></script><script src="https://cdn.test/final.js"></script><script src="https://cdn.test/final.js" integrity="sha256-external"></script>';
+                expect(ExportChecks::refresh_integrity($skipped,$dir)===$skipped,'Ignorar scripts inline, data e CDN na etapa local.');
+                $ambiguous = '<base href="https://cdn.test/">'.$asset;
+                expect(ExportChecks::refresh_integrity($ambiguous,$dir)===$ambiguous,'Evitar hash local quando base altera a resolução da URL no navegador.');
+                $missing = '<script src="/preview/v/unavailable.js?token=private"></script>';
+                ExportChecks::refresh_integrity($missing,$dir,'index.html',$hashes);
+                $mixed = ExportChecks::refresh_integrity($missing.$asset,$dir,'news/index.html',$hashes);
+                $messages = array_column($options->get('archive_status_messages',array()),'message');
+                $warnings = array_filter($messages,static fn($message)=>str_contains($message,'unavailable.js'));
+                expect(str_contains($mixed,$hash) && str_contains($mixed,$missing) && count($warnings)===1 && !str_contains(implode('',$warnings),'private'),'Registrar ausência uma vez sem interromper a geração nem registrar query.');
+                file_put_contents($dir.'/v/final.css','body{color:blue}');
+                $new_hash = 'sha384-'.base64_encode(hash_file('sha384',$dir.'/v/final.css',true));
+                $new_build = ExportChecks::refresh_integrity($asset,$dir);
+                expect(str_contains($new_build,$new_hash) && !str_contains($new_build,$hash),'Uma nova execução usa os novos bytes.');
                 $options->set('refresh_local_integrity',false);
-                expect(!str_contains(ExportChecks::refresh_integrity($asset,$dir),'integrity='),'Descartar hash obsoleto sem recálculo.');
-                expect(str_contains(ExportChecks::refresh_integrity($refreshed,$dir),$hash),'Preservar hash válido sem recálculo.');
+                expect(!str_contains(ExportChecks::refresh_integrity($refreshed,$dir),'integrity='),'Descartar hash obsoleto com geração desligada.');
+                expect(str_contains(ExportChecks::refresh_integrity($new_build,$dir),$new_hash),'Preservar hash válido com geração desligada.');
+                expect(ExportChecks::refresh_integrity($asset,$dir)===$asset,'Geração desligada não acrescenta SRI.');
                 $options->set('disable_local_integrity',true);
-                expect(!str_contains(ExportChecks::refresh_integrity($refreshed,$dir),'integrity='),'Permitir desativação explícita do SRI local.');
-                $externalAsset='<script src="https://cdn.test/v/final.css" integrity="sha256-external"></script>';
-                expect(ExportChecks::refresh_integrity($externalAsset,$dir)===$externalAsset,'Preservar SRI de recurso externo.');
-            } finally { unlink($dir.'/v/final.css'); rmdir($dir.'/v'); rmdir($dir); }
+                expect(!str_contains(ExportChecks::refresh_integrity($new_build,$dir),'integrity='),'Permitir desativação explícita do SRI local.');
+                expect(ExportChecks::refresh_integrity($skipped,$dir)===$skipped,'A desativação local preserva recursos externos.');
+            } finally { unlink($dir.'/v/final.js'); unlink($dir.'/v/final.css'); rmdir($dir.'/v'); rmdir($dir); }
         }
 
         $GLOBALS['fixture_manage_options']=true; $GLOBALS['fixture_user']=1;

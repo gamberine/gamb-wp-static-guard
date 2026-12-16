@@ -842,7 +842,7 @@ class Admin_Controller
                     </section>
                     <section class="gamb-panel" id="panel-performance" data-settings-panel hidden>
                         <h2>Integridade e desempenho</h2>
-                        <?php $this->checkbox('refresh_local_integrity', 'Calcular SRI sobre os estilos e scripts reescritos pelo plugin', $options);
+                        <?php $this->checkbox('refresh_local_integrity', 'Gerar SRI para estilos e scripts locais sem integridade declarada', $options);
                         $this->checkbox('disable_local_integrity', 'Desabilitar SRI local neste destino (somente quando CDN/proxy transforma os arquivos)', $options);
                         $this->checkbox('use_minify', 'Aplicar minificação adicional', $options); ?>
                         <p class="gamb-help">SRI local permanece ativo por padrão. A desativação local não altera a integridade de recursos externos.</p>
