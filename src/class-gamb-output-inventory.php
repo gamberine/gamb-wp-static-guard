@@ -164,7 +164,7 @@ final class Output_Inventory {
             if ($segment === '..') { array_pop($segments); }
             else { $segments[] = $segment; }
         }
-        return '/' . implode('/', $segments) . (substr($path, -1) === '/' ? '/' : '');
+        return $segments ? '/' . implode('/', $segments) . (substr($path, -1) === '/' ? '/' : '') : '/';
     }
 
     private function locate(string $url, string $page): array {

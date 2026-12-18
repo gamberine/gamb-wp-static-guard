@@ -2,6 +2,12 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 6.0.4 - 17/12/2026
+
+- Confere a integridade do CSS e do JavaScript local na auditoria normal do destino, incluindo aliases do manifesto e sem novas requisições.
+- Normaliza a URL raiz do índice de busca sem criar uma barra a mais, preservando a página inicial na lista de páginas aprovadas.
+- Adiciona uma verificação de dependências em PRs e releases, sem modificar os requisitos de PHP ou WordPress. A entrega é independente da instalação no GAEPE.
+
 ## 6.0.2 - 16/12/2026
 
 - Gera SRI SHA-384 para CSS e JavaScript locais sem integridade declarada, após a reescrita dos arquivos, com um cálculo por recurso em cada exportação.

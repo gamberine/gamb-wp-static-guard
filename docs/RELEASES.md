@@ -15,11 +15,13 @@ A adaptação de um consumidor pode ser registrada em seu relatório de implanta
 ## Publicação
 
 1. Atualize a versão no cabeçalho, na constante principal, no gerenciador de opções e nos metadados de distribuição.
-2. Execute testes e valide o pacote em homologação.
+2. Execute testes e valide o pacote em homologação isolada. Publicação no GitHub não exige instalação no GAEPE e não autoriza atualização nesse portal.
 3. Registre a alteração no changelog e gere o pacote com `python scripts/build.py`.
 4. Crie uma etiqueta anotada `vX.Y.Z` no commit validado.
 5. Publique as notas, o ZIP e `SHA256SUMS` na versão correspondente do GitHub.
 6. Confira o commit remoto, o resultado da integração contínua e os hashes dos arquivos enviados.
+
+Antes da etiqueta, compare com a última release estável seguindo a [política de dependências](DEPENDENCY-POLICY.md). O workflow da release valida a comparação novamente antes de publicar.
 
 As etiquetas históricas importadas identificam a instalação preservada e a incorporação das correções anteriores. Sua data de importação não deve ser apresentada como uma data de desenvolvimento retroativa.
 
