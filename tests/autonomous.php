@@ -30,6 +30,7 @@ use GambWPStaticGuard\Static_Engine as Engine;
         try{Delivery::publish($archive,$destination,true);expect(false,'Recusar colisão com arquivo não gerenciado.');}catch(RuntimeException $error){expect(file_get_contents($destination.'/foreign.json')==='{"foreign":true}','Preservar arquivo de outro trabalho.');}
 
         foreach(array('css','js','json','pdf')as$type){expect(Output::content_error('resource.'.$type,'<!doctype html><html><body>HTTP 200 error</body></html>')!==null,'Recusar HTML HTTP 200 como '.$type);}
+        expect(Output::normalize_url_path('/')==='/' && Output::normalize_url_path('/noticias/')==='/noticias/','Normalizar a raiz da entrega sem duplicar barra, preservando subpastas.');
         expect(Output::content_error('guide.pdf',"%PDF-1.4\n%%EOF\n")===null,'Aceitar assinatura de PDF.');
         expect(!Output::permitted('settings.php')&&!Output::permitted('backups/site.zip')&&!Output::permitted('config.json')&&!Output::permitted('app.js.map'),'Excluir código, configurações, backups e mapas da saída.');
         expect(!GambWPStaticGuard\Gamb_Security_Suite::is_public_asset('config.json')&&!GambWPStaticGuard\Gamb_Security_Suite::is_public_asset('secrets.local.json'),'Impedir tokenização que oculte o nome de um arquivo privado.');

@@ -46,6 +46,21 @@ jobs:
           notes = re.split(r'^## ', text, flags=re.M)[1].strip()
           Path('release-notes.txt').write_text(notes, encoding='utf-8')
           PY
+      - name: Conferir dependências em relação à release estável anterior
+        run: |
+          set -eu
+          previous=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName')
+          test -n "$previous" && test "$previous" != "$RELEASE_TAG"
+          baseline="refs/tags/$previous"
+          git rev-parse --verify "$baseline"
+          gate="$RUNNER_TEMP/static-guard-dependency-gate.py"
+          if git cat-file -e "$baseline:scripts/dependency-gate.py" 2>/dev/null; then
+            git show "$baseline:scripts/dependency-gate.py" > "$gate"
+          else
+            git show HEAD:scripts/dependency-gate.py > "$gate"
+          fi
+          python3 tests/dependency-gate.py
+          python3 "$gate" "$baseline" HEAD
       - name: Validar e montar pacote
         run: |
           set -eu
