@@ -1,0 +1,27 @@
+name: Política de dependências
+
+on: [pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Comparar dependências com a base do PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gate="$RUNNER_TEMP/static-guard-dependency-gate.py"
+          if git cat-file -e "$BASE_SHA:scripts/dependency-gate.py" 2>/dev/null; then
+            git show "$BASE_SHA:scripts/dependency-gate.py" > "$gate"
+          else
+            git show "$HEAD_SHA:scripts/dependency-gate.py" > "$gate"
+          fi
+          python3 "$gate" "$BASE_SHA" "$HEAD_SHA"
