@@ -5,14 +5,14 @@ A aba **Análises e auditoria → Auditoria** reutiliza o destino, manifesto, es
 ## Escopo
 
 - Home e uma página interna do manifesto: canonical única e absoluta no host/caminho esperado; robots conforme o ambiente. São critérios de publicação, separados dos achados de servidor e sem alegação de requisito ASVS para SEO.
-- CSS local referenciado nessas páginas: compara os hashes SRI com bytes finais. SHA-384 é esperado quando o recálculo está ativo. Recálculo desligado permite ausência de hash, com atenção; desativação explícita permanece visível. Não há fallback automático de integridade.
+- CSS e JavaScript locais referenciados nessas páginas: compara os hashes SRI com bytes finais. SHA-384 é esperado quando o recálculo está ativo. Recálculo desligado permite ausência de hash, com atenção; desativação explícita permanece visível. Não há fallback automático de integridade.
 - Nomes dos arquivos, inclusive arquivos fora do manifesto: procura backups, logs, configuração, metadados e caminhos internos. Não abre arquivos suspeitos. Em HTML/CSS/JS, registra apenas o tipo de referência interna/localhost e caminho relativo; nenhum trecho ou segredo é incluído.
 - Até quatro GETs derivados da URL salva e do manifesto: duas páginas e um PDF/DOCX existente por `/v/<token>`. Timeout de 6 segundos, sem redirects, autenticação ou cookies. Não consulta URLs extraídas do HTML e não aceita URL enviada pelo botão.
 - Registra status HTTP e headers de uma lista explícita. Inspeciona MIME/nosniff, robots, CSP, HSTS, referrer policy, framing, COOP e exposição de versão. Headers de CDN/proxy são apenas **Indício observado**; **WAF não confirmado** permanece até confirmação administrativa do provedor.
 
 Os controles de servidor usam como referência parcial o [OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0/5.0): V3.4.1, V3.4.3–V3.4.6, V3.4.8 e V13.4.1/V13.4.6/V13.4.7. V3.6.1 trata recursos externos; a comparação SRI local aplica o mesmo princípio por analogia, sem declarar cobertura integral do requisito. A aba não oferece certificação ASVS nem teste de invasão.
 
-Leituras de texto são limitadas a 5 MB por arquivo e 32 MB no conjunto, com até 20.000 entradas; SRI permite até 50 declarações locais por página e CSS de até 10 MB. Limites atingidos aparecem como **Não verificado**. A inspeção HTTP continua independente da análise local; indisponibilidade de DNS/TLS/rede não apaga a evidência dos arquivos.
+Leituras de texto são limitadas a 5 MB por arquivo e 32 MB no conjunto, com até 20.000 entradas; SRI permite até 50 declarações locais por página e arquivos de estilo ou script de até 10 MB. Limites atingidos aparecem como **Não verificado**. A inspeção HTTP continua independente da análise local; indisponibilidade de DNS/TLS/rede não apaga a evidência dos arquivos.
 
 O relatório identifica a data da auditoria, versão, pasta/URL/ambiente, data da última execução registrada e SHA-256 do manifesto efetivamente encontrado. Se o registro de entrega não corresponde ao destino salvo, apresenta atenção; datas antigas não comprovam qual configuração gerou o pacote. Destinos ZIP não são extraídos automaticamente.
 
