@@ -95,29 +95,52 @@ final class Destination_Audit {
             $this->add('server','http','unverified','Amostra HTTP do destino salvo.','Não consultada: contexto inválido.','Confira o destino salvo.');
         }
         $summary=array_fill_keys(array('approved','attention','failed','unverified'),0);foreach($this->checks as $check)$summary[$check['state']]++;
-        return array('checked_at'=>gmdate('c'),'version'=>GAMB_STATIC_WP_VERSION,'destination'=>array('url'=>$base,'environment'=>$env,'directory'=>$context['directory']??''),'export'=>array('published_at'=>$context['published_at']??'','processed_units'=>$context['processed_units']??0,'manifest_files'=>count($paths),'manifest_sha256'=>$valid?hash_file('sha256',$root.'/.gamb-static-files.json'):null),'summary'=>$summary,'checks'=>$this->checks,'http'=>$this->responses,'reference'=>'OWASP ASVS 5.0.0, cobertura parcial defensiva; canonical e robots são critérios de publicação, não requisitos ASVS.','limitations'=>array('Somente leitura; nenhuma reexportação, correção automática ou varredura externa iniciada.','No máximo quatro URLs da publicação, sem redirecionamentos, cookies ou autenticação; timeout de 6 segundos por URL.','SRI: CSS local referenciado nas duas páginas amostradas; leitura de textos limitada a 5 MB por arquivo e 32 MB no pacote.','Arquivo suspeito é classificado pelo nome e caminho relativo; backups, logs e configurações não são abertos.','Cabeçalhos não comprovam WAF. Ausência de achados não equivale a certificação ASVS.'));
+        return array('checked_at'=>gmdate('c'),'version'=>GAMB_STATIC_WP_VERSION,'destination'=>array('url'=>$base,'environment'=>$env,'directory'=>$context['directory']??''),'export'=>array('published_at'=>$context['published_at']??'','processed_units'=>$context['processed_units']??0,'manifest_files'=>count($paths),'manifest_sha256'=>$valid?hash_file('sha256',$root.'/.gamb-static-files.json'):null),'summary'=>$summary,'checks'=>$this->checks,'http'=>$this->responses,'reference'=>'OWASP ASVS 5.0.0, cobertura parcial defensiva; canonical e robots são critérios de publicação, não requisitos ASVS.','limitations'=>array('Somente leitura; nenhuma reexportação, correção automática ou varredura externa iniciada.','No máximo quatro URLs da publicação, sem redirecionamentos, cookies ou autenticação; timeout de 6 segundos por URL.','SRI: CSS e JavaScript locais nas duas páginas amostradas; leitura de textos limitada a 5 MB por arquivo e 32 MB no pacote.','Arquivo suspeito é classificado pelo nome e caminho relativo; backups, logs e configurações não são abertos.','Cabeçalhos não comprovam WAF. Ausência de achados não equivale a certificação ASVS.'));
     }
     public static function tokens(string $value): array { return array_values(array_filter(preg_split('/[\s,]+/',strtolower($value))?:array())); }
     private static function preview_policy(string $value): bool { $tokens=self::tokens($value);return !str_contains($value,':')&&in_array('noindex',$tokens,true)&&in_array('nofollow',$tokens,true)&&!in_array('index',$tokens,true)&&!in_array('follow',$tokens,true); }
     private static function safe_reference(string $value): string { return substr(Installation_Checks::public_reference($value),0,400)?:'(URL relativa ou inválida; valor omitido)'; }
+    private static function sri_elements(object $doc): \Generator {
+        foreach($doc->getElementsByTagName('link') as $el) {
+            if(in_array('stylesheet',self::tokens($el->getAttribute('rel')),true))yield array($el,'href',array('css'));
+        }
+        foreach($doc->getElementsByTagName('script') as $el) {
+            if($el->hasAttribute('src'))yield array($el,'src',array('js','mjs'));
+        }
+    }
     private function sri(object $doc,string $page,string $root,string $base,array $manifest): void {
         $opts=Options::instance();$disabled=(bool)$opts->get('disable_local_integrity',false);$refresh=(bool)$opts->get('refresh_local_integrity',true);$count=0;
-        foreach($doc->getElementsByTagName('link') as $el){if(!in_array('stylesheet',self::tokens($el->getAttribute('rel')),true))continue;if($count>=50){$this->add('export','sri-limit','unverified','Até 50 declarações locais por página.','Limite atingido.','Confira as declarações restantes manualmente.',$page);break;}$href=$el->getAttribute('href');if(preg_match('/^(?:data:|blob:)/i',$href))continue;if(str_starts_with($href,'//'))$href=wp_parse_url($base,PHP_URL_SCHEME).':'.$href;$p=wp_parse_url($href);$rel='';
-            if(isset($p['host'])){if(!Static_Engine::same_origin($href,$base))continue;$prefix=(string)wp_parse_url($base,PHP_URL_PATH);if(!str_starts_with($p['path']??'',$prefix)){$count++;$this->add('export','sri','unverified','CSS dentro do caminho público exportado.','URL same-origin fora do caminho da publicação.','Confira o recurso no destino; não foi lido fora da publicação.',$page);continue;}$rel=substr($p['path'],strlen($prefix));}
+        $has_base=false;
+        foreach($doc->getElementsByTagName('base') as $el) {
+            if($el->hasAttribute('href')){$has_base=trim($el->getAttribute('href'))!=='';break;}
+        }
+        foreach(self::sri_elements($doc) as list($el,$attr,$extensions)){
+            $href=trim($el->getAttribute($attr));
+            if($href===''||str_starts_with($href,'#')||preg_match('~^(?!https?:)[a-z][a-z0-9+.-]*:~i',$href))continue;
+            if($count>=50){$this->add('export','sri-limit','unverified','Até 50 declarações locais por página.','Limite atingido.','Confira as declarações restantes manualmente.',$page);break;}
+            if($has_base&&!preg_match('~^https?://~i',$href)){
+                $count++;$this->add('export','sri','unverified','URL interpretável sem base alternativa.','Documento tem base href; referência relativa não foi lida.','Confira o recurso na saída publicada.',$page);continue;
+            }
+            if(str_starts_with($href,'//'))$href=wp_parse_url($base,PHP_URL_SCHEME).':'.$href;$p=wp_parse_url($href);$rel='';
+            if(isset($p['host'])){if(!Static_Engine::same_origin($href,$base))continue;$prefix=(string)wp_parse_url($base,PHP_URL_PATH);if(!str_starts_with($p['path']??'',$prefix)){$count++;$this->add('export','sri','unverified','Estilo ou script dentro do caminho público exportado.','URL same-origin fora do caminho da publicação.','Confira o recurso no destino; não foi lido fora da publicação.',$page);continue;}$rel=substr($p['path'],strlen($prefix));}
             elseif(str_starts_with($href,'//'))continue;
             elseif(str_starts_with($href,'/')){$prefix=(string)wp_parse_url($base,PHP_URL_PATH);if(!str_starts_with($href,$prefix))continue;$rel=substr($href,strlen($prefix));}
-            else{$rel=($page==='index.html'?'':dirname($page).'/').$href;$segments=array();$escaped=false;foreach(explode('/',$rel)as$part){if($part==='..'){if(!$segments)$escaped=true;array_pop($segments);}elseif($part!=='.')$segments[]=$part;}if($escaped){$count++;$this->add('export','sri','failed','CSS dentro da raiz exportada.','Referência relativa sai da publicação; não foi lida.','Corrija o caminho do stylesheet.',$page);continue;}$rel=implode('/',$segments);}
-            $rel=(string)wp_parse_url($rel,PHP_URL_PATH);$count++;if(!self::relative($rel)){$this->add('export','sri','unverified','Caminho local reconhecido e seguro.','Referência fora dos formatos de caminho suportados.','Confira esse stylesheet manualmente.',$page);continue;}$integrity=trim($el->getAttribute('integrity'));
+            else{$rel=($page==='index.html'?'':dirname($page).'/').$href;$segments=array();$escaped=false;foreach(explode('/',$rel)as$part){if($part==='..'){if(!$segments)$escaped=true;array_pop($segments);}elseif($part!=='.')$segments[]=$part;}if($escaped){$count++;$this->add('export','sri','failed','Estilo ou script dentro da raiz exportada.','Referência relativa sai da publicação; não foi lida.','Corrija o caminho do recurso.',$page);continue;}$rel=implode('/',$segments);}
+            $rel=(string)wp_parse_url($rel,PHP_URL_PATH);$count++;if(!self::relative($rel)){$this->add('export','sri','unverified','Caminho local reconhecido e seguro.','Referência fora dos formatos de caminho suportados.','Confira esse recurso manualmente.',$page);continue;}
+            if(!in_array(strtolower(pathinfo($rel,PATHINFO_EXTENSION)),$extensions,true)&&!preg_match('~^v/[A-Za-z0-9_-]+$~D',$rel)){
+                $this->add('export','sri','unverified','Estilo, script ou recurso tokenizado reconhecido.','Tipo de caminho não coberto pelo cálculo local de SRI.','Confira o recurso manualmente.',$page);continue;
+            }
+            $integrity=trim($el->getAttribute('integrity'));
             if($disabled){$this->add('export','sri',$integrity===''?'attention':'failed','SRI local explicitamente desativado neste destino.',$integrity===''?'Sem integrity, conforme configuração.':'Ainda há integrity declarado.','Documente a transformação por CDN/proxy; prefira verificação ativa.',$rel,'ASVS 5.0.0 V3.6.1 (aplicado por analogia ao recurso local)');continue;}
             $disk=isset($manifest[$rel])?self::disk($root,$rel):null;
-            if(!$disk||filesize($disk)>10485760){$this->add('export','sri','unverified','CSS local no manifesto, legível, até 10 MB.','Arquivo ausente ou acima do limite.','Confira os arquivos entregues.',$rel);continue;}
+            if(!$disk||filesize($disk)>10485760){$this->add('export','sri','unverified','Estilo ou script local no manifesto, legível, até 10 MB.','Arquivo ausente ou acima do limite.','Confira os arquivos entregues.',$rel);continue;}
             if($integrity===''){$this->add('export','sri',$refresh?'failed':'attention',$refresh?'SRI válido sobre os bytes finais.':'Geração desligada: hash incompatível pode ser removido.','Sem integrity declarado.','Confira a geração do SRI e a configuração do destino.',$rel);continue;}
             $hashes=preg_split('/\s+/',$integrity)?:array();$best=0;$valid=false;$supported=false;
             foreach($hashes as $h){if(!preg_match('/^(sha256|sha384|sha512)-([A-Za-z0-9+\/=]+)(?:\?.*)?$/D',$h,$m))continue;$rank=(int)substr($m[1],3);if($rank>$best){$best=$rank;$valid=false;}$supported=true;if($rank===$best&&hash_equals(base64_encode(hash_file($m[1],$disk,true)),$m[2]))$valid=true;}
             $ok=$supported&&$valid;
             $this->add('export','sri',$ok?'approved':'failed','O hash do algoritmo mais forte declarado corresponde aos bytes finais.',$ok?'Hash confere com o arquivo exportado.':'Hash inválido ou incompatível com o arquivo exportado.','Confira se o hash declarado na origem corresponde aos bytes finais ou retire esse atributo da origem para gerar SHA-384 na próxima exportação.',$rel,'ASVS 5.0.0 V3.6.1 (analogia local)');
         }
-        if(!$count)$this->add('export','sri','unverified','CSS local nas páginas amostradas.','Nenhuma declaração local identificada.','Confira os estilos no navegador.',$page);
+        if(!$count)$this->add('export','sri','unverified','CSS e JavaScript locais nas páginas amostradas.','Nenhuma declaração local identificada.','Confira os recursos nas páginas publicadas.',$page);
     }
     private function package(string $root,string $base,string $env): void {
         $seen=0;$bytes=0;$findings=0;$critical=0;$limited=false;
