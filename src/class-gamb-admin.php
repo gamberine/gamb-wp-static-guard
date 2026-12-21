@@ -489,7 +489,7 @@ class Admin_Controller
             if ('unresolved_shortcode' === ($finding['code'] ?? '')) {
                 $blocking['audit_unresolved_shortcodes'] = 'A última auditoria encontrou um shortcode não renderizado.';
             }
-            if ('unresolved_cms_reference' === ($finding['code'] ?? '')) {
+            if (Gamb_Static_Auditor::control_enabled('unresolved_cms_reference') && 'unresolved_cms_reference' === ($finding['code'] ?? '')) {
                 $blocking['guard_strict_static_html'] = 'A última auditoria encontrou uma referência interna não resolvida.';
             }
         }

@@ -2,6 +2,15 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 6.0.5 - 21/12/2026
+
+- Respeita os controles GUARD desligados na exportação, na limpeza do HTML e na auditoria final.
+- Registra recursos ausentes como avisos quando a verificação estrita está desligada e mantém o bloqueio quando ela está ativa.
+- Reconhece imagens de fundo em atributos data-* usuais e resolve referências relativas de CSS durante a exportação com camuflagem desligada.
+- Corrige a falha de processamento de JavaScript grande preservando avisos legais e aceita a declaração pública padrão de fontes SVG legadas.
+- Preserva o carregamento dinâmico do Google Analytics sem gerar SRI remoto fixo e mantém a autorização explícita de hosts externos.
+- Atualiza o manual, a apresentação e as regressões dos controles opcionais.
+
 ## 6.0.4 - 17/12/2026
 
 - Confere a integridade do CSS e do JavaScript local na auditoria normal do destino, incluindo aliases do manifesto e sem novas requisições.

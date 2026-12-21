@@ -110,7 +110,9 @@ class Frontend_Policy {
     /** A exportação interrompe a entrega se ainda depender de uma rota interna não resolvida. */
     public static function postprocess_html( $html, string $source = '' ) {
         $guard = Gamb_Security_Suite::get_instance();
-        $html = preg_replace( '~<script\b[^>]*type=["\x27]speculationrules["\x27][^>]*>.*?</script>~is', '', $html );
+        if (Options::instance()->get('guard_disable_speculation', true)) {
+            $html = preg_replace( '~<script\b[^>]*type=["\x27]speculationrules["\x27][^>]*>.*?</script>~is', '', $html );
+        }
         $html = preg_replace( '~<script\b[^>]*src=["\x27][^"\x27]*wp-embed[^"\x27]*["\x27][^>]*>.*?</script>~is', '', $html );
         $html = preg_replace_callback( '~<style\b[^>]*>.*?</style>~is', static function( $match ) {
             return preg_replace( '~/\*[#@]\s*source(?:Mapping)?URL=.*?\*/~is', '', $match[0] );

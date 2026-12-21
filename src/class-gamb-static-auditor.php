@@ -126,7 +126,25 @@ final class Gamb_Static_Auditor {
             if ($missing_lang) { $codes[] = 'missing_html_lang'; }
             if (preg_match('~<!--|/\*[#@]\s*source(?:Mapping)?URL=~i', $html)) { $codes[] = 'source_annotation'; }
         }
-        return array_values(array_unique($codes));
+        return array_values(array_filter(array_unique($codes), array(self::class, 'control_enabled')));
+    }
+
+    /** Optional output checks follow the corresponding GUARD setting. */
+    public static function control_enabled(string $code): bool {
+        $settings = array(
+            'unresolved_cms_reference' => 'guard_strict_static_html',
+            'native_class' => 'guard_clean_body_classes',
+            'native_style' => 'guard_remove_block_styles',
+            'native_css_variables' => 'guard_remove_block_styles',
+            'speculation_rules' => 'guard_disable_speculation',
+            'source_annotation' => 'hide_comments',
+            'unsafe_url_scheme' => 'guard_strict_static_html',
+            'unsafe_target_blank' => 'guard_dom_noopener_blank',
+            'duplicate_id' => 'guard_dom_deduplicate_ids',
+            'missing_html_lang' => 'guard_dom_ensure_html_lang',
+            'missing_img_alt' => 'guard_dom_img_accessibility',
+        );
+        return !isset($settings[$code]) || (bool)Options::instance()->get($settings[$code], false);
     }
 
     private static function shortcodes(): array {
@@ -140,6 +158,7 @@ final class Gamb_Static_Auditor {
         if (self::shortcodes()) { $applied[]='unresolved_shortcode'; }
         if ($home) { $applied[]='accidental_home_404'; }
         if ($final) { $applied=array_merge($applied,array('unresolved_cms_reference','native_class','speculation_rules','native_style','native_css_variables','source_annotation','unsafe_url_scheme','unsafe_target_blank','duplicate_id','missing_html_lang','missing_img_alt')); if ($home) { $applied[]='home_document_structure'; } }
+        $applied = array_values(array_filter($applied, array(self::class, 'control_enabled')));
         foreach ($applied as $code) { self::$controls[$code]['checked']=(self::$controls[$code]['checked']??0)+1; self::$controls[$code]['failed']=(self::$controls[$code]['failed']??0)+(in_array($code,$codes,true)?1:0); }
         if (count(self::$records)<5000) { self::$records[]=array('source'=>self::safe_source($source),'stage'=>$final?'final':'origin','success'=>!$codes,'checks'=>count($applied),'failures'=>$codes); }
         if (!$codes) { if ($final) { self::$documents++; } return; }
@@ -175,7 +194,7 @@ final class Gamb_Static_Auditor {
                 $fields[$tag . '[' . strtolower($attribute->name) . ']'] = $attribute->value;
             }
             if (in_array($tag, array('script', 'style'), true)) {
-                $label = $tag === 'script' && strtolower($element->getAttribute('type')) === 'application/ld+json'
+                $label = $tag === 'script' && strtolower(Gamb_DOM_Parser::attribute($element, 'type')) === 'application/ld+json'
                     ? 'script JSON-LD' : $tag;
                 $fields[$label] = $element->textContent;
             }
@@ -208,6 +227,7 @@ final class Gamb_Static_Auditor {
         return $report;
     }
     public static function record_unresolved_reference(string $source): void {
+        if (!self::control_enabled('unresolved_cms_reference')) { return; }
         $code = 'unresolved_cms_reference';
         $document = self::safe_source($source);
         self::$controls[$code]['checked'] = (self::$controls[$code]['checked'] ?? 0) + 1;

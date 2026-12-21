@@ -4,7 +4,7 @@ Tags: static-site, export, security, local-search
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 6.0.4
+Stable tag: 6.0.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -38,7 +38,15 @@ https://github.com/gamberine/gamb-wp-static-guard
 
 == Registro de versões ==
 
-= 6.0.4 =
+= 6.0.5 =
+* Respeita os controles GUARD desligados na exportação, na limpeza do HTML e na auditoria final.
+* Registra recursos ausentes como avisos quando a verificação estrita está desligada e mantém o bloqueio quando ela está ativa.
+* Reconhece imagens de fundo em atributos data-* usuais e resolve referências relativas de CSS durante a exportação com camuflagem desligada.
+* Corrige a falha de processamento de JavaScript grande preservando avisos legais e aceita a declaração pública padrão de fontes SVG legadas.
+* Preserva o carregamento dinâmico do Google Analytics sem gerar SRI remoto fixo e mantém a autorização explícita de hosts externos.
+* Atualiza o manual, a apresentação e as regressões dos controles opcionais.
+
+= 6.0.5 =
 * Confere SRI de CSS e JavaScript locais na auditoria do destino, sem requisições novas.
 * Preserva a página inicial no índice de busca da publicação na raiz.
 

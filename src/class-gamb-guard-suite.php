@@ -290,16 +290,38 @@ class Gamb_Security_Suite {
 			return $js;
 		}
 		if ( Options::instance()->get( "guard_hide_theme_identity", true ) ) {
-			$js = preg_replace_callback( "#^\\s*(?:/\\*[\\s\\S]*?\\*/\\s*)+#", static function( $match ) { return self::strip_non_license_comments( $match[0] ); }, $js );
+			$header_end = 0;
+			$length = strlen( $js );
+			while ( $header_end < $length ) {
+				$comment_start = $header_end + strspn( $js, " \t\r\n\v\f", $header_end );
+				if ( substr( $js, $comment_start, 2 ) !== '/*' ) { break; }
+				$comment_end = strpos( $js, '*/', $comment_start + 2 );
+				if ( false === $comment_end ) { break; }
+				$header_end = $comment_end + 2;
+			}
+			if ( $header_end > 0 ) {
+				$js = self::strip_non_license_comments( substr( $js, 0, $header_end ) ) . substr( $js, $header_end );
+			}
 			// Only trailing directives: matching comment-like text inside JS strings changes behavior.
 			do {
 				$before = $js;
 				$js = preg_replace( '~(?:^|\r?\n)[\t ]*//[#@][\t ]*source(?:Mapping)?URL=[^\s"\x27`*]+[\t ]*\s*\z~', "\n", $js );
-				$js = preg_replace_callback( '~\A([\s\S]*?)/\*[#@][\t ]*source(?:Mapping)?URL=[^\s"\x27`*]+\s*\*/\s*\z~', static function( $m ) {
-					$prefix = preg_replace( '~\A\s*(?:/\*[\s\S]*?\*/\s*)+~', '', $m[1] );
-					// Ambiguous earlier block delimiters: keep the comment, block access to its map instead.
-					return false === strpos( $prefix, '/*' ) ? $m[1] . "\n" : $m[0];
-				}, $js );
+				$comment_start = strrpos( $js, '/*' );
+				if ( false !== $comment_start && preg_match( '~\A/\*[#@][\t ]*source(?:Mapping)?URL=[^\s"\x27`*]+\s*\*/\s*\z~', substr( $js, $comment_start ) ) ) {
+					$prefix = substr( $js, 0, $comment_start );
+					$prefix_offset = 0;
+					while ( true ) {
+						$prefix_offset += strspn( $prefix, " \t\r\n\v\f", $prefix_offset );
+						if ( substr( $prefix, $prefix_offset, 2 ) !== '/*' ) { break; }
+						$comment_end = strpos( $prefix, '*/', $prefix_offset + 2 );
+						if ( false === $comment_end ) { break; }
+						$prefix_offset = $comment_end + 2;
+					}
+					// Preserve ambiguous delimiters inside JavaScript strings.
+					if ( false === strpos( $prefix, '/*', $prefix_offset ) ) {
+						$js = $prefix . "\n";
+					}
+				}
 			} while ( $before !== $js );
 		}
 		return $js;
@@ -312,7 +334,7 @@ class Gamb_Security_Suite {
 		}, $content );
 	}
 
-	public function cloak_css_content( $css, $kind = "t", $css_rel = "style.css" ) {
+	public function cloak_css_content( $css, $kind = "t", $css_rel = "style.css", bool $export = false ) {
 		if ( ! is_string( $css ) || "" === $css ) {
 			return $css;
 		}
@@ -320,7 +342,7 @@ class Gamb_Security_Suite {
 		if ( $opts->get( "guard_hide_theme_identity", true ) ) {
 			$css = self::strip_non_license_comments( $css );
 		}
-		if ( ! $opts->get( "guard_universal_token_cloaking", true ) ) {
+		if ( ! $export && ! $opts->get( "guard_universal_token_cloaking", true ) ) {
 			return $css;
 		}
 
@@ -356,7 +378,9 @@ class Gamb_Security_Suite {
 				}
 
 				$tok = $this->create_and_record_token( $kind, $norm_rel, $base_dir );
-				return "" !== $tok ? "url(" . $quote . home_url( "/v/" . $tok ) . $quote . ")" : $m[0];
+				$fragment = strpos( $raw_url, '#' );
+				$suffix = false === $fragment ? '' : substr( $raw_url, $fragment );
+				return "" !== $tok ? "url(" . $quote . home_url( "/v/" . $tok ) . $suffix . $quote . ")" : $m[0];
 			},
 			$css
 		);
@@ -711,7 +735,7 @@ class Gamb_Security_Suite {
 				$ext = $info["ext"];
 				if ( "css" === $ext ) {
 					$raw_css     = (string) @file_get_contents( $src_path );
-					$cloaked_css = $this->cloak_css_content( $raw_css, $info["kind"], $info["rel"] );
+					$cloaked_css = $this->cloak_css_content( $raw_css, $info["kind"], $info["rel"], true );
 					$cloaked_css = Static_Engine::get_instance()->apply_url_replacement_mode( $cloaked_css, "v/" . $tok . ".css" );
 					Static_Engine::get_instance()->write_export_file( $v_dir . "/" . $tok . ".css", $cloaked_css );
 					Static_Engine::get_instance()->write_export_file( $v_dir . "/" . $tok, $cloaked_css );

@@ -325,7 +325,7 @@ class Installation_Checks {
 
     public static function configuration_signature(): string {
         $options = Options::instance()->get_all();
-        $fields = array('generate_404', 'custom_404_page', 'fallback_404', 'ensure_home_canonical', 'post_types', 'require_local_dependencies', 'audit_unresolved_shortcodes', 'guard_strict_static_html', 'auto_export');
+        $fields = array('generate_404', 'custom_404_page', 'fallback_404', 'ensure_home_canonical', 'post_types', 'require_local_dependencies', 'audit_unresolved_shortcodes', 'guard_strict_static_html', 'auto_export', 'static_external_hosts', 'static_url_attributes', 'guard_clean_body_classes', 'guard_remove_block_styles', 'guard_disable_speculation', 'hide_comments', 'guard_dom_noopener_blank', 'guard_dom_deduplicate_ids', 'guard_dom_ensure_html_lang', 'guard_dom_img_accessibility');
         return hash('sha256', wp_json_encode(array(
             home_url('/'), get_stylesheet(), PHP_VERSION, Publication_Status::destination(), Publication_Status::revision(),
             array_intersect_key($options, array_flip($fields)),

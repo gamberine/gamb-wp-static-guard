@@ -4,12 +4,12 @@
 
 Extensão para WordPress destinada à geração de sites estáticos, à publicação em diretório local ou arquivo ZIP e à redução da exposição de informações técnicas na saída pública.
 
-**Versão de referência:** 6.0.2. **Licença:** GPL-2.0-or-later. **Manutenção:** [gamberine](https://github.com/gamberine).
+**Versão de referência:** 6.0.5. **Licença:** GPL-2.0-or-later. **Manutenção:** [gamberine](https://github.com/gamberine).
 
 ## Manual de uso
 
 - [Manual interativo no repositório](https://github.com/gamberine/gamb-wp-static-guard/blob/main/assets/docs/manual.html)
-- [Notas e pacotes da versão](https://github.com/gamberine/gamb-wp-static-guard/releases/tag/v5.6.8)
+- [Notas e pacotes da versão](https://github.com/gamberine/gamb-wp-static-guard/releases/tag/v6.0.5)
 
 A fonte oficial do [manual interativo](assets/docs/manual.html) fica neste repositório e acompanha o pacote do plugin. Na instalação, acesse `ajuda/publicacao-estatica/`, relativa à URL principal do site, ou o botão **Manual** do painel.
 
@@ -30,7 +30,7 @@ Endereços opacos não constituem controle de acesso. Arquivos publicados perman
 - Atualização programada após salvamento, publicação e despublicação, condicionada ao agendador da origem.
 - Pesquisa textual no navegador com índice `search-index.json`, normalização de acentos e renderização por APIs DOM.
 - Endereços de recursos no formato `/v/<token>`, com validação de caminho e lista de tipos permitidos.
-- Validação que interrompe a entrega quando permanecem referências internas não resolvidas no HTML.
+- Verificação estrita opcional que interrompe a entrega quando permanecem referências internas não resolvidas ou recursos ausentes.
 - Controles opcionais para estilos nativos, classes do corpo, versões de recursos e pré-carregamento especulativo.
 - Diagnóstico inicial, inventário de dependências externas e requisito opcional de recursos locais antes da entrega.
 - Página 404 de apoio para temas clássicos sem modelo próprio, canonical ausente da Home e SRI dos recursos tokenizados finais.
@@ -67,7 +67,7 @@ A pasta local deve existir, permitir gravação e ser dedicada à publicação. 
 
 O caminho público deve corresponder à localização da publicação: vazio para a raiz do domínio ou, por exemplo, `/portal` para uma subpasta. Alterações em menus, opções globais ou templates exigem nova publicação quando não houver um adaptador específico de agendamento.
 
-Os controles opcionais de limpeza de classes e CSS na origem permanecem desabilitados por padrão. A exportação da versão 5 aplica sanitização por padrões independentemente desses controles, com whitelist explícita de estilos. Temas que dependem de identificadores ou estilos nativos exigem homologação. A minificação adicional permanece desabilitada por padrão.
+Os controles opcionais de limpeza de classes e CSS na origem permanecem desabilitados por padrão. A exportação respeita os controles de limpeza e a verificação estrita selecionados no GUARD. Com a verificação estrita desligada, referências internas residuais e recursos ausentes podem ser revisados após a entrega. O relatório mantém os avisos e os controles efetivamente aplicados. Temas que dependem de identificadores ou estilos nativos exigem homologação. A minificação adicional permanece desabilitada por padrão.
 
 O painel apresenta caixas recolhíveis separadas para **STATIC/Conversão - HTML/ZIP** e **GUARD/Segurança - Blindado**. O escopo e o botão **Converter & Publicar Agora** permanecem em uma caixa independente.
 
