@@ -19,6 +19,7 @@ final class Gamb_Static_Sanitizer {
         if (Options::instance()->get('guard_hide_theme_identity', true) && class_exists(Gamb_Security_Suite::class)) {
             $css = (string)Gamb_Security_Suite::strip_non_license_comments((string)$css);
         }
+        if (!Options::instance()->get('guard_remove_block_styles', false)) { return (string)$css; }
         return (string)preg_replace_callback('~(:root\b[^{}]*\{)([^{}]*)(\})~i', static function(array $match): string {
             $declarations = preg_split('/;(?=(?:[^"\x27]*["\x27][^"\x27]*["\x27])*[^"\x27]*$)/', $match[2]) ?: array();
             $keep = array_filter($declarations, static fn(string $declaration): bool => !preg_match('/^\s*--(?:wp--preset--|wp-admin-|wp-block-)[^:]*:/i', $declaration));
@@ -53,7 +54,7 @@ final class Gamb_Static_Sanitizer {
         if ('' === $site_lang) { $site_lang = 'pt-BR'; }
         foreach (Gamb_DOM_Parser::elements($document) as $element) {
             $tag = strtolower($element->tagName);
-            if (('script' === $tag && 'speculationrules' === strtolower(Gamb_DOM_Parser::attribute($element, 'type'))) || ('style' === $tag && preg_match('/^(wp-|global-styles|classic-theme|core-block)/i', Gamb_DOM_Parser::attribute($element, 'id')) && !in_array(Gamb_DOM_Parser::attribute($element, 'id'), $allowed, true)) || ('meta' === $tag && 'generator' === strtolower(Gamb_DOM_Parser::attribute($element, 'name'))) || ('link' === $tag && preg_match('/(?:^|\s)(?:EditURI|wlwmanifest|shortlink)(?:\s|$)/i', Gamb_DOM_Parser::attribute($element, 'rel')))) {
+            if (('script' === $tag && $opts->get('guard_disable_speculation', true) && 'speculationrules' === strtolower(Gamb_DOM_Parser::attribute($element, 'type'))) || ('style' === $tag && $opts->get('guard_remove_block_styles', false) && preg_match('/^(wp-|global-styles|classic-theme|core-block)/i', Gamb_DOM_Parser::attribute($element, 'id')) && !in_array(Gamb_DOM_Parser::attribute($element, 'id'), $allowed, true)) || ('meta' === $tag && $opts->get('guard_hide_language_stack', true) && 'generator' === strtolower(Gamb_DOM_Parser::attribute($element, 'name'))) || ('link' === $tag && $opts->get('guard_hide_language_stack', true) && preg_match('/(?:^|\s)(?:EditURI|wlwmanifest|shortlink)(?:\s|$)/i', Gamb_DOM_Parser::attribute($element, 'rel')))) {
                 if ($element->parentNode !== null) { $element->parentNode->removeChild($element); } continue;
             }
             if ('html' === $tag && $ensure_lang && '' === trim(Gamb_DOM_Parser::attribute($element, 'lang'))) {
@@ -77,7 +78,7 @@ final class Gamb_Static_Sanitizer {
                 if (!$element->hasAttribute('alt')) { $element->setAttribute('alt', ''); }
                 if (!$element->hasAttribute('decoding')) { $element->setAttribute('decoding', 'async'); }
             }
-            if ($element->hasAttribute('class')) {
+            if ($opts->get('guard_clean_body_classes', false) && $element->hasAttribute('class')) {
                 $classes = array_filter(preg_split('/\s+/', trim(Gamb_DOM_Parser::attribute($element, 'class'))) ?: array(), static fn(string $class): bool => !self::native_class($class));
                 if ($classes) { $element->setAttribute('class', implode(' ', $classes)); } else { $element->removeAttribute('class'); }
             }
@@ -87,7 +88,7 @@ final class Gamb_Static_Sanitizer {
                 // URLs, CSS e handlers têm semântica própria; normalizar somente atributos textuais.
                 if (!preg_match('/^(?:src|href|srcset|action|poster|style|on)/i', $name)) { $element->setAttribute($name, self::normalize_text($value)); }
             }
-            if ('a' === $tag && '_blank' === strtolower(Gamb_DOM_Parser::attribute($element, 'target'))) {
+            if ('a' === $tag && $opts->get('guard_dom_noopener_blank', true) && '_blank' === strtolower(Gamb_DOM_Parser::attribute($element, 'target'))) {
                 $rel = array_filter(preg_split('/\s+/', strtolower(Gamb_DOM_Parser::attribute($element, 'rel'))) ?: array());
                 $element->setAttribute('rel', implode(' ', array_unique(array_merge($rel, array('noopener', 'noreferrer')))));
             }
@@ -110,8 +111,9 @@ final class Gamb_Static_Sanitizer {
                         if (!empty($parts['host']) && strtolower($parts['scheme'] ?? '') === 'https') {
                             $origin = 'https://' . strtolower($parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : ''); $origins[$origin] = true;
                             // Turnstile deve usar o endpoint oficial rotativo, sem proxy, cache ou hash fixo.
-                            $dynamic_turnstile = 'script' === $tag && $absolute === 'https://challenges.cloudflare.com/turnstile/v0/api.js';
-                            if (!$dynamic_turnstile && !('link' === $tag && strtolower($parts['host']) === 'fonts.googleapis.com')) {
+                            $dynamic_script = 'script' === $tag && ($absolute === 'https://challenges.cloudflare.com/turnstile/v0/api.js'
+                                || (strtolower($parts['host']) === 'www.googletagmanager.com' && ($parts['path'] ?? '') === '/gtag/js'));
+                            if (!$dynamic_script && !('link' === $tag && strtolower($parts['host']) === 'fonts.googleapis.com')) {
                                 if (!preg_match('/^(?:sha(?:256|384|512)-[A-Za-z0-9+\/=]+\s*)+$/D', Gamb_DOM_Parser::attribute($element, 'integrity'))) { $element->setAttribute('integrity', self::remote_integrity($absolute)); }
                                 $element->setAttribute('crossorigin', 'anonymous');
                             }
@@ -162,7 +164,7 @@ final class Gamb_Static_Sanitizer {
     private static function clean_text_nodes(object $node): void {
         $children = array(); foreach ($node->childNodes as $child) { $children[] = $child; }
         foreach ($children as $child) {
-            if ($child->nodeType === 8) { $node->removeChild($child); continue; }
+            if ($child->nodeType === 8 && Options::instance()->get('hide_comments', true)) { $node->removeChild($child); continue; }
             if ($child->nodeType === 3 && !in_array(strtolower((string)$node->nodeName), array('script', 'style'), true)) { $child->nodeValue = self::normalize_text((string)$child->nodeValue); }
             if ($child->hasChildNodes()) { self::clean_text_nodes($child); }
         }

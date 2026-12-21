@@ -692,7 +692,7 @@ class Static_Engine {
 
 			if ( "css" === $ext ) {
 				$css = (string) @file_get_contents( $path );
-				$css = $guard->cloak_css_content( $css, "t", $rel );
+				$css = $guard->cloak_css_content( $css, "t", $rel, true );
 				$css = $this->apply_url_replacement_mode( $css, "static/ui/" . $rel );
 				if ( $minify_css ) {
 					$css = $this->minify_css_string( $css );

@@ -18,7 +18,7 @@ h2{margin-top:0}
 </head>
 <body><main>
 <h1>Gamb WP Static Guard</h1>
-<p>Versão 6.0.4 · 17 de dezembro de 2026</p>
+<p>Versão 6.0.5 · 21 de dezembro de 2026</p>
 <p>Exporte um site WordPress como HTML estático e confira os arquivos e cabeçalhos da publicação no painel.</p>
 <nav aria-label="Acesso ao projeto">
 <a href="manual.html">Abrir manual</a>
@@ -31,5 +31,6 @@ h2{margin-top:0}
 <li>Gera backups de banco, tema e extensões conforme a configuração disponível. O administrador do servidor pode separar backups e arquivos de trabalho do conteúdo público.</li></ul>
 <p>Requisitos do plugin: WordPress 6.2 ou superior e PHP 7.4 ou superior.</p>
 </section>
-<section id="novidades" tabindex="-1"><h2>Novidades da versão 6.0.4</h2><ul><li>Confere a integridade do CSS e do JavaScript local na auditoria normal do destino, incluindo aliases do manifesto e sem novas requisições.</li><li>Normaliza a URL raiz do índice de busca sem criar uma barra a mais, preservando a página inicial na lista de páginas aprovadas.</li><li>Adiciona uma verificação de dependências em PRs e releases, sem modificar os requisitos de PHP ou WordPress. A entrega é independente da instalação no GAEPE.</li></ul></section>
+<section aria-label="Publicação e controles opcionais"><h2>Publique e aplique os controles gradualmente</h2><p>Gere a primeira entrega em STATIC. Ative os controles GUARD após conferir o resultado. A exportação respeita as opções desligadas e registra recursos ausentes como avisos quando a verificação estrita está desativada.</p></section>
+<section id="novidades" tabindex="-1"><h2>Novidades da versão 6.0.5</h2><ul><li>Respeita os controles GUARD desligados na exportação, na limpeza do HTML e na auditoria final.</li><li>Registra recursos ausentes como avisos quando a verificação estrita está desligada e mantém o bloqueio quando ela está ativa.</li><li>Reconhece imagens de fundo em atributos data-* usuais e resolve referências relativas de CSS durante a exportação com camuflagem desligada.</li><li>Corrige a falha de processamento de JavaScript grande preservando avisos legais e aceita a declaração pública padrão de fontes SVG legadas.</li><li>Preserva o carregamento dinâmico do Google Analytics sem gerar SRI remoto fixo e mantém a autorização explícita de hosts externos.</li><li>Atualiza o manual, a apresentação e as regressões dos controles opcionais.</li></ul></section>
 <section><h2>Entrega autônoma e diagnóstico</h2><p>Inventário de referências e tipos, recursos estáticos independentes do WordPress, busca por ativação explícita e preservação da última entrega válida. O modo conector prepara o pacote sem publicar. Falhas públicas usam o layout disponível do tema e mantêm o status HTTP.</p><p>As revisões editoriais permanecem com os responsáveis pelo conteúdo; o diagnóstico não altera textos, ARIA ou alt automaticamente.</p></section></main></body></html>

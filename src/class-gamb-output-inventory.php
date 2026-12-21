@@ -5,6 +5,7 @@ if (!defined('ABSPATH')) { exit; }
 
 /** A disk-only graph: it never requests the WordPress origin or third parties. */
 final class Output_Inventory {
+    private const DEFAULT_URL_ATTRIBUTES = array('data-bg', 'data-background', 'data-background-image', 'data-mobile-bg', 'data-desktop-bg', 'data-src', 'data-lazy', 'data-original', 'data-poster');
     public const REPORT_OPTION = 'gamb_static_guard_output_inventory';
     private $root;
     private $source;
@@ -31,9 +32,9 @@ final class Output_Inventory {
     }
 
     public static function custom_attributes(array $settings): array {
-        return array_values(array_filter(preg_split('/[\s,]+/', (string)($settings['static_url_attributes'] ?? '')) ?: array(), static function($name) {
+        return array_values(array_unique(array_merge(self::DEFAULT_URL_ATTRIBUTES, array_filter(preg_split('/[\s,]+/', (string)($settings['static_url_attributes'] ?? '')) ?: array(), static function($name) {
             return (bool)preg_match('/^data-[a-z][a-z0-9_-]*$/D', $name);
-        }));
+        }))));
     }
 
     public static function css(string $css, callable $rewrite): string {
@@ -86,6 +87,13 @@ final class Output_Inventory {
             foreach ($attributes as $attribute) {
                 $value = $processor->get_attribute($attribute);
                 if (!is_string($value) || $value === '') { continue; }
+                if (in_array($attribute, self::DEFAULT_URL_ATTRIBUTES, true)) {
+                    if (preg_match('/^\s*url\(/i', $value)) {
+                        $processor->set_attribute($attribute, self::css($value, $rewrite));
+                        continue;
+                    }
+                    if (!preg_match('~^(?:https?://|//|/|\.\.?/)|\.(?:avif|gif|ico|jpe?g|png|svg|webp|mp4|webm|pdf)(?:[?#]|$)~i', $value)) { continue; }
+                }
                 if ($tag === 'LINK' && preg_match('/\bcanonical\b/i', (string)$processor->get_attribute('rel'))) { continue; }
                 $kind = ($tag === 'A' || $tag === 'AREA') && $attribute === 'href' ? 'link' : 'asset';
                 if ($tag === 'FORM') { $kind = 'service'; }
@@ -132,7 +140,11 @@ final class Output_Inventory {
         if (preg_match('/<\?(?:php\b|=)|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\b(?:DB_PASSWORD|AUTH_KEY|SECRET_KEY|ACCESS_TOKEN)["\x27]?\s*[:=]/i', $data)) { return 'Código de servidor ou segredo na saída'; }
         if ($ext === 'json') { json_decode($data); if (json_last_error() !== JSON_ERROR_NONE) { return 'JSON inválido'; } }
         if ($ext === 'pdf' && (strpos($data,'%PDF-') !== 0 || strpos(substr($data,-2048),'%%EOF') === false)) { return 'Assinatura de PDF inválida'; }
-        if ($ext === 'svg' && (!preg_match('~\A(?:\xEF\xBB\xBF)?\s*(?:<\?xml[^>]*>\s*)?(?:<!--.*?-->\s*)*<svg(?:\s|>)~is',$data)||stripos($data,'<!DOCTYPE')!==false)) { return 'SVG inválido'; }
+        if ($ext === 'svg') {
+            // Legacy SVG fonts use this public declaration without an internal subset.
+            $svg = preg_replace('~<!DOCTYPE\s+svg\s+PUBLIC\s+"-//W3C//DTD SVG 1\.1//EN"\s+"https?://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11\.dtd"\s*>~i', '', $data);
+            if (!preg_match('~\A(?:\xEF\xBB\xBF)?\s*(?:<\?xml[^>]*>\s*)?(?:<!--.*?-->\s*)*<svg(?:\s|>)~is', $svg) || stripos($svg, '<!DOCTYPE') !== false || stripos($svg, '<!ENTITY') !== false) { return 'SVG inválido'; }
+        }
         $signatures = array('png'=>"\x89PNG\r\n\x1a\n",'jpg'=>"\xff\xd8\xff",'jpeg'=>"\xff\xd8\xff",'woff'=>'wOFF','woff2'=>'wOF2');
         if (isset($signatures[$ext]) && strpos($data,$signatures[$ext]) !== 0) { return 'Assinatura incompatível com ' . $ext; }
         if($ext==='gif'&&!in_array(substr($data,0,6),array('GIF87a','GIF89a'),true))return 'GIF inválido';
@@ -209,7 +221,8 @@ final class Output_Inventory {
         if (isset($this->aliases[$relative])) { $relative=$this->aliases[$relative]; }
         if (count($this->references)<50000) { $this->references[]=array('page'=>$page,'element'=>$element,'target'=>$relative,'kind'=>$kind); }
         if ($relative === '' || !isset($this->files[$relative]) || !self::permitted($relative)) {
-            $this->finding($metadata?'metadata_resource':($link?'broken_link':'missing_asset'),$link||$metadata?'WARN':'CRITICAL',$page,$element,$relative !== ''?$relative:'Caminho fora da entrega',$metadata?'editorial':($link?'navigation':'dependency'));
+            $strict = (bool)($this->settings['guard_strict_static_html'] ?? true);
+            $this->finding($metadata?'metadata_resource':($link?'broken_link':'missing_asset'),$link||$metadata||!$strict?'WARN':'CRITICAL',$page,$element,$relative !== ''?$relative:'Caminho fora da entrega',$metadata?'editorial':($link?'navigation':'dependency'));
             return $url;
         }
         $ext=$this->files[$relative]['type'];
@@ -255,7 +268,7 @@ final class Output_Inventory {
                 $after=self::markup($data,$rewrite,self::custom_attributes($this->settings));
                 if ($info['type']==='html') { $this->diagnose_document($path,$after); }
             } elseif ($info['type']==='css') { $after=self::css($data,$rewrite); }
-            elseif (in_array($info['type'],array('js','mjs'),true) && preg_match('~/v/[A-Za-z0-9_-]+(?:["\x27]|$)~',$data,$match)) { $this->finding('dynamic_asset_reference','CRITICAL',$path,'script',$match[0],'dependency'); }
+            elseif (in_array($info['type'],array('js','mjs'),true) && preg_match('~/v/[A-Za-z0-9_-]+(?:["\x27]|$)~',$data,$match)) { $this->finding('dynamic_asset_reference',($this->settings['guard_strict_static_html']??true)?'CRITICAL':'WARN',$path,'script',$match[0],'dependency'); }
             if ($after!==$data && file_put_contents($this->root.'/'.$path,$after)===false) { throw new \RuntimeException('Falha ao reescrever referência estática.'); }
         }
         $this->validate_search();

@@ -41,6 +41,7 @@ expect(in_array('unresolved_shortcode', Auditor::inspect('[consumer_form id="1"]
 expect(!Auditor::inspect('[unrelated value]'), 'Preservar colchetes e shortcodes fora da configuração.');
 $options->set('audit_unresolved_shortcodes', '');
 expect(Auditor::unresolved_reference_kinds('<script src=/wp-includes/js/a.js></script><a href=/wp-json/>API</a>') === array('wp-includes', 'wp-json'), 'Relatar somente categorias de rotas residuais.');
+$options->set('guard_clean_body_classes', true)->set('guard_remove_block_styles', true);
 $source = '<!doctype html><html><head><style id="wp-new-feature-inline-css">body{color:red}</style><style id="consumer">:root{--wp--preset--color:red;--brand:blue}p{color:var(--brand)}/*# sourceURL=x */</style><script type="speculationrules">{}</script></head><body class="wp-new-feature consumer-home"><!-- internal --><div class="wp-block-demo consumer">14:00 &#8211; 16:00</div><a target="_blank" href="/link" aria-label="A &#8212; B">Link</a><script src="/local.js?ver=1"></script><script>const text="Educação";</script></body></html>';
 $clean = Sanitizer::sanitize($source);
 file_put_contents(__DIR__ . '/runtime/sanitized.html', $clean);
