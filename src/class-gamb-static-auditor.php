@@ -194,7 +194,7 @@ final class Gamb_Static_Auditor {
                 $fields[$tag . '[' . strtolower($attribute->name) . ']'] = $attribute->value;
             }
             if (in_array($tag, array('script', 'style'), true)) {
-                $label = $tag === 'script' && strtolower($element->getAttribute('type')) === 'application/ld+json'
+                $label = $tag === 'script' && strtolower(Gamb_DOM_Parser::attribute($element, 'type')) === 'application/ld+json'
                     ? 'script JSON-LD' : $tag;
                 $fields[$label] = $element->textContent;
             }
