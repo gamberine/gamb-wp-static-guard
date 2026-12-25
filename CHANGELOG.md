@@ -2,6 +2,14 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 6.0.6 - 25/12/2026
+
+- Agrupa os menus do ecossistema Gamb em ordem alfabética no final do menu lateral, com faixa identificadora e preservando a ordem dos demais plugins.
+
+- Incorpora Coming Soon como função independente, desligada por padrão, com logo centralizada, modelo responsivo, HTML opcional e switch administrativo com confirmação nos dois sentidos.
+- Preserva usuários autenticados, login, painel, captura assinada, configurações e arquivos estáticos; mantém a apresentação anterior ao desativar.
+- Consolida as correções das homologações 6.0.6-rc.1 e 6.0.6-rc.2: validação sequencial, diagnóstico localizado, limpeza de dependências órfãs, rastreamento técnico e exclusão de arquivos de desenvolvimento.
+
 ## 6.0.6-rc.2 - 25/12/2026
 
 - Remove automaticamente o conjunto reconhecido do Contact Form 7 em páginas sem formulário ou consumidor conhecido, e bibliotecas i18n/hooks comprovadamente sem consumidor detectável, sem alterar o WordPress de origem.

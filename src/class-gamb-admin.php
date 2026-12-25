@@ -44,7 +44,7 @@ class Admin_Controller
     public function enqueue_admin_assets($hook)
     {
         wp_enqueue_style('gamb-guard-menu', GAMB_STATIC_WP_URL . '/assets/admin-menu.css', array(), GAMB_STATIC_WP_VERSION);
-        if (false === strpos((string) $hook, self::MENU)) {
+        if (false === strpos((string) $hook, self::MENU) || false !== strpos((string) $hook, 'gamb-coming-soon')) {
             return;
         }
         wp_enqueue_style('gamb-guard-admin', GAMB_STATIC_WP_URL . '/assets/admin-ui.css', array('gamb-guard-menu'), $this->asset_version('admin-ui.css'));

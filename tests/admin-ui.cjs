@@ -200,3 +200,5 @@ folder.destination(false);
 folder.response.success({path:'/public',exists:true,writable:false,can_create:false,message:'No write permission'});
 assert.equal(folder.result.dataset.tone,'error');
 assert.equal(folder.icon.hidden,true);
+
+require('./coming-soon.cjs');

@@ -4,7 +4,7 @@ declare(strict_types=1);
  * Plugin Name: Gamb WP Static Guard
  * Plugin URI: https://github.com/gamberine/gamb-wp-static-guard
  * Description: Exportação estática, publicação local, pesquisa no navegador e controles de exposição para WordPress.
- * Version: 6.0.6-rc.2
+ * Version: 6.0.6
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Gamb
@@ -19,8 +19,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 define( 'GAMB_STATIC_WP_FILE', __FILE__ );
 define( 'GAMB_STATIC_WP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GAMB_STATIC_WP_URL', untrailingslashit( plugin_dir_url( __FILE__ ) ) );
-define( 'GAMB_STATIC_WP_VERSION', '6.0.6-rc.2' );
-foreach ( array( 'storage', 'options', 'plugin-state', 'operation-progress', 'publication-status', 'version-monitor', 'dom-parser', 'tls-trust', 'origin-transport', 'output-inventory', 'local-delivery', 'publication-error', 'static-sanitizer', 'static-auditor', 'github-updater', 'frontend-policy', 'guard-suite', 'backup-service', 'publication-destination', 'admin-insights', 'destination-audit', 'audit-connectors', 'origin-context', 'original-access', 'publication-view', 'static-engine', 'static-import', 'installation-checks', 'admin' ) as $module ) {
+define( 'GAMB_STATIC_WP_VERSION', '6.0.6' );
+foreach ( array( 'storage', 'options', 'plugin-state', 'operation-progress', 'publication-status', 'version-monitor', 'dom-parser', 'tls-trust', 'origin-transport', 'output-inventory', 'local-delivery', 'publication-error', 'static-sanitizer', 'static-auditor', 'github-updater', 'frontend-policy', 'guard-suite', 'backup-service', 'publication-destination', 'admin-insights', 'destination-audit', 'audit-connectors', 'origin-context', 'original-access', 'coming-soon', 'ecosystem-menu', 'publication-view', 'static-engine', 'static-import', 'installation-checks', 'admin' ) as $module ) {
     require_once GAMB_STATIC_WP_PATH . 'src/class-gamb-' . $module . '.php';
 }
 function gamb_wp_static_guard_activate() {
@@ -33,6 +33,8 @@ function gamb_wp_static_guard_deactivate() { wp_clear_scheduled_hook( 'gamb_stat
 register_deactivation_hook( __FILE__, 'gamb_wp_static_guard_deactivate' );
 add_action( 'plugins_loaded', static function() {
     \GambWPStaticGuard\Original_Access::register();
+    \GambWPStaticGuard\Coming_Soon::register();
+    \GambWPStaticGuard\Ecosystem_Menu::register();
     \GambWPStaticGuard\Options::instance()->synchronize_version();
     \GambWPStaticGuard\Publication_Status::register();
     add_action('admin_notices', array('\GambWPStaticGuard\Plugin_State', 'notice'));

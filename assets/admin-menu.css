@@ -42,3 +42,10 @@ li#toplevel_page_gamb-wp-static-guard>a>div.wp-menu-name {
     cursor: progress;
 }
 
+
+/* Faixa do ecossistema Gamb, decorativa e responsiva. */
+#adminmenu li.gamb-ecosystem-separator{height:auto;margin:12px 0 3px;padding:0;background:rgba(102,120,255,.16);color:#d9deff}
+#adminmenu li.gamb-ecosystem-separator .separator{height:auto;margin:0;padding:7px 10px;border-top:1px solid #6678ff}
+#adminmenu li.gamb-ecosystem-separator .separator::after{content:"ECOSSISTEMA GAMB";font-size:10px;font-weight:700;letter-spacing:.075em;color:#d9deff}
+.folded #adminmenu li.gamb-ecosystem-separator .separator::after{content:"G";font-size:11px}
+@media(max-width:960px){.auto-fold #adminmenu li.gamb-ecosystem-separator .separator::after{content:"G";font-size:11px}}

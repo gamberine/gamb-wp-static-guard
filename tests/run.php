@@ -236,5 +236,6 @@ require __DIR__ . '/autonomous.php';
 require __DIR__ . '/hsts.php';
 require __DIR__ . '/tls-origin-transport.php';
 require __DIR__ . '/html-audit-strict.php';
+require __DIR__ . '/coming-soon.php';
 require __DIR__ . '/optional-guard.php';
 echo $checks . " verificações independentes concluídas.\n";
