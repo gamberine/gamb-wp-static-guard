@@ -49,3 +49,6 @@ li#toplevel_page_gamb-wp-static-guard>a>div.wp-menu-name {
 #adminmenu li.gamb-ecosystem-separator .separator::after{content:"ECOSSISTEMA GAMB";font-size:10px;font-weight:700;letter-spacing:.075em;color:#d9deff}
 .folded #adminmenu li.gamb-ecosystem-separator .separator::after{content:"G";font-size:11px}
 @media(max-width:960px){.auto-fold #adminmenu li.gamb-ecosystem-separator .separator::after{content:"G";font-size:11px}}
+
+/* Espaçamento dos controles Gamb na barra administrativa superior. */
+#wpadminbar #wp-admin-bar-gamb-wp-static-guard > .ab-item { padding: 0 1rem; }
