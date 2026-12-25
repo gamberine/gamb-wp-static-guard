@@ -114,7 +114,7 @@ final class Coming_Soon {
     public static function toolbar($bar): void {
         if(!is_admin()||!current_user_can('manage_options')||Frontend_Policy::is_export_request())return;
         $enabled=self::state()['enabled'];
-        $form='<form class="gamb-coming-toolbar" data-coming-soon-form method="post" action="'.esc_url(admin_url('admin-post.php')).'">'.self::fields($enabled).'<input type="hidden" name="coming_soon_toolbar" value="1"><input type="hidden" name="coming_soon_enabled" value="'.($enabled?'0':'1').'"><button type="submit" role="switch" aria-label="Coming Soon" aria-checked="'.($enabled?'true':'false').'"><span class="gamb-coming-track" aria-hidden="true"></span><span>'.($enabled?'Manutenção ativa':'Coming Soon').'</span></button></form>';
+        $form='<form class="gamb-coming-toolbar" data-coming-soon-form method="post" action="'.esc_url(admin_url('admin-post.php')).'">'.self::fields($enabled).'<input type="hidden" name="coming_soon_toolbar" value="1"><input type="hidden" name="coming_soon_enabled" value="'.($enabled?'0':'1').'"><button type="submit" role="switch" aria-label="Modo manutenção" aria-checked="'.($enabled?'true':'false').'"><span class="gamb-coming-track" aria-hidden="true"></span><span>'.($enabled?'Manutenção ativa':'Ativar modo manutenção').'</span></button></form>';
         $bar->add_node(array('id'=>'gamb-coming-soon','title'=>$form));
     }
     public static function render(): void {
