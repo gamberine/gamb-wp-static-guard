@@ -58,6 +58,52 @@ use GambWPStaticGuard\Installation_Checks as StrictChecks;
         expect($locations === array('img[src] · wp-content', 'script JSON-LD · wp-content'), 'Auditor localiza rota residual literal e JSON-LD escapado, sem armazenar URLs ou parametros.');
         expect(in_array('unresolved_cms_reference', StrictAuditor::inspect($residual, false, true), true), 'Detalhamento nao enfraquece o bloqueio de rota interna.');
 
+        // 4. Native fix for the exact Acolher CF7 REST configuration.
+        $cf7 = '<script src="/wp-content/plugins/contact-form-7/includes/js/index.js"></script>'
+            . '<script id="contact-form-7-js-translations">( function(domain,translations){wp.i18n.setLocaleData(translations,domain);} )("contact-form-7",{});</script>'
+            . '<script id="contact-form-7-js-before">var wpcf7 = {"api":{"root":"https:\\/\\/example.test\\/wp-json\\/","namespace":"contact-form-7\\/v1"}};</script>';
+        $shared = '<script>wp.i18n.setLocaleData({"text direction\\u0004ltr":["ltr"]});</script>';
+        $candidate = sprintf($base, $shared.$cf7.'<p>WordPress, PHP e theme sao termos editoriais.</p>');
+        $removed=0;
+        $fixed=StrictSanitizer::remove_unused_contact_form_assets($candidate,$removed);
+        expect($removed===3 && !str_contains($fixed,'contact-form-7') && !str_contains($fixed,'wp-json') && str_contains($fixed,'wp.i18n.setLocaleData') && str_contains($fixed,'WordPress, PHP'), 'Remove bundle CF7 sem formulario e conserva biblioteca e texto editorial.');
+        $with_source = str_replace('}};</script>', '}};' . "\n//# sourceURL=contact-form-7-js-before\n</script>", $candidate);
+        expect(str_contains($with_source,'sourceURL=contact-form-7-js-before') && !str_contains(StrictSanitizer::remove_unused_contact_form_assets($with_source),'wp-json'),'Reconhece anotacao sourceURL real do WordPress.');
+        expect(StrictSanitizer::remove_unused_contact_form_assets($fixed,$removed)===$fixed && $removed===0, 'Correcao CF7 idempotente.');
+        $form=sprintf($base,$cf7.'<form class="wpcf7-form"><input name="your-name"></form>');
+        expect(StrictSanitizer::remove_unused_contact_form_assets($form)===$form, 'Preserva formulario CF7 real e toda sua configuracao.');
+        $dynamic=sprintf($base,$cf7.'<script>window.wpcf7.init(document.querySelector("form"));</script>');
+        expect(StrictSanitizer::remove_unused_contact_form_assets($dynamic)===$dynamic, 'Preserva consumidor dinamico desconhecido.');
+        $options->set('guard_hide_language_stack',false);
+        expect(StrictSanitizer::remove_unused_contact_form_assets($candidate)===$candidate,'Respeita o controle GUARD desligado.');
+        $options->set('guard_hide_language_stack',true);
+        $dist=ABSPATH.'wp-includes/js/dist/';
+        if (!is_dir($dist)) { mkdir($dist,0777,true); }
+        file_put_contents($dist.'hooks.min.js','window.wp={hooks:{}};');
+        file_put_contents($dist.'i18n.min.js','window.wp.i18n={setLocaleData:function(){}};');
+        $locale='<script id="wp-i18n-js-after">wp.i18n.setLocaleData( { \'text direction\u0004ltr\': [ \'ltr\' ] } );' . "\n//# sourceURL=wp-i18n-js-after\n" . '</script>';
+        $core='<script id="wp-hooks-js" src="/wp-includes/js/dist/hooks.min.js"></script><script id="wp-i18n-js" src="/wp-includes/js/dist/i18n.min.js"></script>'.$locale;
+        $orphan=sprintf($base,$core.$cf7.'<script>document.querySelector("body");</script>');
+        $fixed=StrictSanitizer::remove_unused_contact_form_assets($orphan,$removed);
+        expect($removed===6 && !str_contains($fixed,'wp.i18n') && !str_contains($fixed,'wp-includes') && str_contains($fixed,'document.querySelector'),'Remove i18n/hooks orfaos sem remover JS independente.');
+        $used=sprintf($base,$core.$cf7.'<script>wp.i18n.__("Hello")</script>');
+        $fixed=StrictSanitizer::remove_unused_contact_form_assets($used,$removed);
+        expect($removed===3 && str_contains($fixed,'wp.i18n.__') && str_contains($fixed,'wp-includes'),'Preserva i18n compartilhado quando existe consumidor.');
+        $unknown=sprintf($base,$core.$cf7.'<script src="https://cdn.example.test/widget.js"></script>');
+        expect(StrictSanitizer::remove_unused_contact_form_assets($unknown)===$unknown,'Preserva dependencias quando ha JavaScript externo nao inspecionavel.');
+
+        $trace=StrictAuditor::technical_references("<p>WordPress PHP theme</p>\n<script>wp.i18n.setLocaleData({});\nvar a='/wp-json/';</script>",'html');
+        expect(count($trace)===2 && $trace[0]['category']==='cms_route' && $trace[0]['line']===3 && $trace[1]['category']==='wp_runtime' && $trace[1]['line']===2,'Classifica rota e biblioteca, localiza linhas e nao sinaliza texto editorial.');
+        expect(StrictAuditor::technical_references("<p>WordPress PHP theme</p>",'html')===array(),'Nao confunde conteudo editorial com codigo.');
+        $trace=StrictAuditor::technical_references(".wp-block-test{}\nurl('/wp-content/themes/a.png')",'css');
+        expect($trace[0]['line']===2 && $trace[0]['severity']==='WARN','Rastreia CSS com rota residual.');
+        $trace=StrictAuditor::technical_references("var a='https://example.test/endpoint.php?key=private';",'js');
+        expect($trace[0]['category']==='php_endpoint' && !str_contains(json_encode($trace),'private'),'Rastreia PHP sem armazenar parametros.');
+        StrictAuditor::begin('conversion');
+        StrictAuditor::record_repair('index.html',3);
+        $repair=StrictAuditor::save(true);
+        expect($repair['success'] && $repair['repairs'][0]['removed']===3,'Registra reparo automatico sem sinalizar erro.');
+
         // 4. CSP estática usa base-uri 'none' (ASVS V3.4.3).
         expect(str_contains(Gamb_Security_Suite::get_htaccess_content(), "base-uri 'none'"), 'Apache .htaccess define base-uri none na CSP.');
         expect(str_contains(Gamb_Security_Suite::get_headers_file_content(), "base-uri 'none'"), 'Arquivo _headers define base-uri none na CSP.');

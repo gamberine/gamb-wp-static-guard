@@ -12,6 +12,7 @@ final class Gamb_Static_Auditor {
     private static array $findings = array();
     private static int $documents = 0;
     private static array $records = array();
+    private static array $repairs = array();
     private static array $controls = array();
     private static string $scope = 'processing';
     private static int $expected = 0;
@@ -42,7 +43,7 @@ final class Gamb_Static_Auditor {
         return array('stage'=>$stage,'where'=>$where,'probable_cause'=>$cause,'how_to_fix'=>$fix);
     }
 
-    public static function begin(string $scope = 'processing', int $expected = 0): void { self::$findings = array(); self::$documents = 0; self::$records=array(); self::$controls=array(); self::$scope=$scope; self::$expected=$expected; self::$context=$scope==='origin'?'origin':'export_stage'; }
+    public static function begin(string $scope = 'processing', int $expected = 0): void { self::$findings = array(); self::$repairs = array(); self::$documents = 0; self::$records=array(); self::$controls=array(); self::$scope=$scope; self::$expected=$expected; self::$context=$scope==='origin'?'origin':'export_stage'; }
     public static function catalog(): array {
         return array(
             'runtime_error'=>array('Erros de execução','Busca mensagens de erro e rastros de execução no HTML.','Corrija o erro na origem e execute novamente.'),
@@ -53,6 +54,7 @@ final class Gamb_Static_Auditor {
             'sensitive_identifier'=>array('Identificadores sensíveis','Verifica referências administrativas e identificadores de configuração.','Revise os recursos da origem; não publique credenciais ou nonces.'),
             'development_fallback'=>array('Conteúdo de desenvolvimento','Identifica marcadores e saídas de depuração.','Substitua marcadores de desenvolvimento pelo conteúdo definitivo.'),
             'unresolved_shortcode'=>array('Shortcodes pendentes','Confere os shortcodes configurados que não foram renderizados.','Ative o recurso necessário ou corrija o conteúdo na origem.'),
+            'technical_endpoint'=>array('Endpoint técnico residual','Verifica rotas de CMS e PHP em recursos estáticos.','Confira a dependência e valide a alternativa sem reabrir a origem.'),
             'unresolved_cms_reference'=>array('Rotas internas residuais','Procura referências internas que deveriam ter sido tratadas.','Revise recursos não tokenizados e dependências do tema.'),
             'accidental_home_404'=>array('Contexto da Home','Verifica se a Home foi capturada como erro 404.','Confira a URL da origem e o template da Home.'),
             'home_document_structure'=>array('Estrutura da Home','Confere cabeçalho e título do documento.','Corrija a estrutura HTML do template.'),
@@ -288,17 +290,57 @@ final class Gamb_Static_Auditor {
     }
 
 
+    /** Technical references only, not ordinary words in visible editorial text. */
+    public static function technical_references(string $data, string $type): array {
+        $patterns = array(
+            'cms_route' => '~/(?:wp-content|wp-includes|wp-admin|wp-json|wp-sitemap)(?:/|[?"\\x27\\s<.]|$)|(?:^|[/"\\x27])(?:wp-login|wp-cron|wp-config|xmlrpc|admin-ajax|index)\\.php\\b|[?&]rest_route=~i',
+            'php_endpoint' => '~(?:https?://[^\\s"\\x27<>]+|/[^\\s"\\x27<>]*)\\.php[0-9]*(?:[?#"\\x27\\s<>]|$)~i',
+            'wp_runtime' => '~\\b(?:window\\s*\\.\\s*)?wp\\s*\\.\\s*[a-z_$][a-z0-9_$]*\\b|\\b(?:wpcf7|wpApiSettings|_wpnonce)\\b~i',
+            'wp_identity' => '~\\b(?:wp-(?!(?:content|includes|admin|json|sitemap)\b)[a-z0-9_-]+|theme-[a-z0-9_-]+|page-template(?:-[a-z0-9_-]+)?|classic-theme-styles|contact-form-7|GlotPress|WordPress)\\b~i',
+        );
+        $parts = array();
+        if ($type === 'html' || $type === 'svg') {
+            // Markup/attributes and technical raw text only. Avoid prose and code examples encoded in text.
+            preg_match_all('~<(script|style)\\b(?:[^>"\\x27]|"[^"]*"|\\x27[^\\x27]*\\x27)*>.*?</\\1\\s*>|<[a-zA-Z][^>]*>~is', $data, $tags, PREG_OFFSET_CAPTURE);
+            $previous = 0; $line = 0;
+            foreach (($tags[0] ?? array()) as $tag) {
+                $line += substr_count(substr($data, $previous, $tag[1]-$previous), "\n");
+                $parts[] = array($tag[0], $line); $previous = $tag[1];
+            }
+        } else { $parts[] = array($data, 0); }
+        $found = array();
+        foreach ($parts as [$part, $offset]) {
+            // URLs encoded by JSON and HTML entities are still references.
+            $part = str_replace('\\/', '/', html_entity_decode($part, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            foreach ($patterns as $category => $pattern) {
+                if (!preg_match_all($pattern, $part, $matches, PREG_OFFSET_CAPTURE)) { continue; }
+                $count = count($matches[0]);
+                if (!isset($found[$category])) {
+                    $found[$category] = array('category'=>$category, 'line'=>$offset + substr_count(substr($part,0,$matches[0][0][1]), "\n") + 1, 'count'=>0,
+                        'severity'=>in_array($category,array('cms_route','php_endpoint'),true)?'WARN':'INFO');
+                }
+                $found[$category]['count'] += $count;
+            }
+        }
+        return array_values($found);
+    }
+
     private static function safe_source(string $source): string {
         if (preg_match('~^https?://~i', $source)) { return (string)(parse_url($source, PHP_URL_PATH) ?: '/'); }
         $source=str_replace('\\','/',$source);
         if (preg_match('~^(?:[A-Za-z]:/|/)~',$source) || str_contains($source,'..')) { return basename($source); }
         return substr((string)preg_replace('/[\x00-\x1f]/','',$source),0,1024);
     }
+    public static function record_repair(string $file, int $count): void {
+        if ($count > 0 && count(self::$repairs) < 5000) {
+            self::$repairs[] = array('file'=>self::safe_source($file),'type'=>'unused_cf7_bundle','removed'=>$count);
+        }
+    }
     public static function save(bool $success): array {
         $catalog=self::catalog(); $checks=array();
         foreach (self::$controls as $code=>$counts) { $info=$catalog[$code]??array($code,'Controle registrado.','Revise a origem.'); $checks[]=array('code'=>$code,'label'=>$info[0],'description'=>$info[1],'how_to_fix'=>$info[2],'checked'=>$counts['checked'],'failed'=>$counts['failed'],'status'=>$counts['failed']?'error':'ok'); }
         $findings=array_map(static function($finding)use($catalog){$info=$catalog[$finding['code']]??array($finding['code'],'Impedimento no processamento.','Consulte o registro.');return $finding + array('label'=>$info[0],'description'=>$info[1]) + self::guidance($finding['code'],$finding['stage']??'unknown');},self::$findings);
-        $report = array('version' => GAMB_STATIC_WP_VERSION, 'checked_at' => gmdate('c'), 'scope'=>self::$scope,'context'=>self::$context,'success' => $success && !self::$findings, 'documents' => self::$documents,'expected_documents'=>self::$expected,'checks'=>$checks,'records'=>self::$records,'findings' => $findings,'limitations'=>array('Inspeção do HTML original e/ou final conforme o escopo indicado.','A linha HTML corresponde ao documento examinado naquela etapa. O HTML isolado não identifica a linha do template PHP.','O relatório não executa JavaScript, não é um teste de invasão e não certifica a configuração do host.','Carregamento no navegador, headers HTTP, links de terceiros e alterações feitas por CDN/proxy exigem conferência no destino.'));
+        $report = array('version' => GAMB_STATIC_WP_VERSION, 'checked_at' => gmdate('c'), 'scope'=>self::$scope,'context'=>self::$context,'success' => $success && !self::$findings, 'documents' => self::$documents,'expected_documents'=>self::$expected,'checks'=>$checks,'records'=>self::$records,'repairs'=>self::$repairs,'findings' => $findings,'limitations'=>array('Inspeção do HTML original e/ou final conforme o escopo indicado.','A linha HTML corresponde ao documento examinado naquela etapa. O HTML isolado não identifica a linha do template PHP.','O relatório não executa JavaScript, não é um teste de invasão e não certifica a configuração do host.','Carregamento no navegador, headers HTTP, links de terceiros e alterações feitas por CDN/proxy exigem conferência no destino.'));
         $report['configuration'] = Installation_Checks::configuration_signature();
         update_option(self::REPORT_OPTION, $report, false);
         $option = self::$scope === 'origin' ? self::ORIGIN_OPTION : (self::$scope === 'conversion' ? self::CONVERSION_OPTION : self::PUBLICATION_OPTION);
@@ -358,7 +400,29 @@ final class Gamb_Static_Auditor {
             $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
             self::assert_safe((string)file_get_contents($file->getPathname()), $relative, 'index.html' === $relative, true, true, $relative);
         }
-        return self::save(true);
+        // The delivered asset scan uses the same technical categories as conversion.
+        $traces = array();
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)) as $file) {
+            $type = strtolower($file->getExtension());
+            if ($file->isLink() || !$file->isFile() || !in_array($type,array('html','css','js','mjs','svg','json'),true) || $file->getSize() > 20971520) { continue; }
+            $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($root)+1));
+            if (!Output_Inventory::permitted($relative) || $relative === 'search-index.json') { continue; }
+            $refs = self::technical_references((string)file_get_contents($file->getPathname()), $type);
+            if ($refs) { $traces[$relative] = $refs; }
+            if (!in_array($type,array('html','svg'),true) && Options::instance()->get('guard_strict_static_html',true)) {
+                foreach ($refs as $ref) {
+                    if ($ref['severity'] !== 'WARN' || count(self::$findings) >= 100) { continue; }
+                    self::$findings[] = array('severity'=>'WARNING','code'=>'technical_endpoint','source'=>self::safe_source($relative),'file'=>self::safe_source($relative),'file_line'=>$ref['line'],'stage'=>'final',
+                        'probable_cause'=>'O recurso estático conserva uma referência técnica que pode exigir um serviço dinâmico.',
+                        'how_to_fix'=>'Confira a linha indicada e substitua a dependência por recurso público estático ou integração autorizada. Não exponha o WordPress de origem.');
+                }
+            }
+        }
+        $report = self::save(true);
+        $report['technical_references'] = $traces;
+        update_option(self::REPORT_OPTION,$report,false);
+        update_option(self::PUBLICATION_OPTION,$report,false);
+        return $report;
     }
 
     public static function mark_pending(): void {

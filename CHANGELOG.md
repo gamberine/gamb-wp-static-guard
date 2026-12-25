@@ -2,6 +2,13 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 6.0.6-rc.2 - 25/12/2026
+
+- Remove automaticamente o conjunto reconhecido do Contact Form 7 em páginas sem formulário ou consumidor conhecido, e bibliotecas i18n/hooks comprovadamente sem consumidor detectável, sem alterar o WordPress de origem.
+- Rastreia rotas de CMS/PHP, dependências e identificadores técnicos em HTML, CSS, JS, SVG e JSON na conversão e na entrega, com arquivo, linha, categoria e quantidade.
+- Exclui configurações de ferramentas de desenvolvimento (Tailwind, PostCSS, ESLint e afins), inclusive nas rotas de recursos tokenizados.
+- Mantém bibliotecas compartilhadas e dependências funcionais, preserva licenças e conteúdo editorial e registra o que foi corrigido ou exige revisão.
+
 ## 6.0.6-rc.1 - 24/12/2026
 
 - Reúne instalação, origem e entrega em uma validação sequencial e mantém o comando de conversão visível.

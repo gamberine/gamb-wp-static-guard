@@ -198,6 +198,9 @@ class Static_Engine {
 				// Aplica camuflagem GUARD (tokenização /v/<token>, limpeza de comentários, sanitização DOM)
 				Gamb_Static_Auditor::assert_safe( $html, $url, untrailingslashit( $url ) === untrailingslashit( home_url( '/' ) ), false, true, $rel_file, $this->capture_location );
 				$html = Installation_Checks::complete_document( $html, untrailingslashit( $url ) === untrailingslashit( home_url( '/' ) ), '404.html' === $rel_file );
+				$removed = 0;
+				$html = Gamb_Static_Sanitizer::remove_unused_contact_form_assets( $html, $removed );
+				if ($removed) { Gamb_Static_Auditor::record_repair($rel_file, $removed); }
 				$processed_html = Frontend_Policy::postprocess_html( $guard->cloak_html_content( $html ), $url, true );
 				$guard->register_tokens_in_content( $processed_html );
 				$dependency_audit->inspect_html( $processed_html, $url );

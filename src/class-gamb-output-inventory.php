@@ -276,6 +276,14 @@ final class Output_Inventory {
                 if ($info['type']==='html') { $this->diagnose_document($path,$after); }
             } elseif ($info['type']==='css') { $after=self::css($data,$rewrite); }
             elseif (in_array($info['type'],array('js','mjs'),true) && preg_match('~/v/[A-Za-z0-9_-]+(?:["\x27]|$)~',$data,$match)) { $this->finding('dynamic_asset_reference',($this->settings['guard_strict_static_html']??true)?'CRITICAL':'WARN',$path,'script',$match[0],'dependency'); }
+            if ($path !== 'search-index.json' && in_array($info['type'],array('html','css','js','mjs','svg','json'),true) && class_exists(Gamb_Static_Auditor::class)) {
+                foreach (Gamb_Static_Auditor::technical_references($after,$info['type']) as $trace) {
+                    $severity = $trace['severity'] === 'WARN' && ($this->settings['guard_strict_static_html']??true) ? 'WARN' : 'INFO';
+                    $this->finding('technical_reference',$severity,$path,$info['type'],
+                        $trace['category'].' | linha '.$trace['line'].' | ocorrencias '.$trace['count'],
+                        $trace['severity'] === 'WARN' ? 'dependency' : 'technical');
+                }
+            }
             if ($after!==$data && file_put_contents($this->root.'/'.$path,$after)===false) { throw new \RuntimeException('Falha ao reescrever referência estática.'); }
         }
         $this->validate_search();
