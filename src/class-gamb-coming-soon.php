@@ -60,20 +60,10 @@ final class Coming_Soon {
         $content=trim($state['html'])!==''?$state['html']:'<h1>Site em manutenção</h1>';
         return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Site em manutenção | '.$site.'</title><style>*,*::before,*::after{box-sizing:border-box}body{margin:0;background:#f7f8fa;color:#253044;font:1rem/1.5 system-ui,sans-serif;min-height:100vh;min-height:100dvh;display:grid;place-items:center}main{width:90%;max-width:48rem;text-align:center;padding:1.5rem 0;overflow-wrap:anywhere}img{display:block;width:auto;height:auto;max-width:100%;max-height:38vh;object-fit:contain;margin:0 auto 1.5rem}.brand{font-size:clamp(1rem,3vw,1.25rem);font-weight:600;margin:0 0 1.5rem}h1{font-size:clamp(1.8rem,6vw,3.1rem);line-height:1.2;margin:0}ul,ol{padding-inline-start:1.5rem;text-align:left}</style></head><body><main>'.$brand.$content.'</main></body></html>';
     }
-    /** Allow the exact configured Laragon .test hostname on loopback only; never relax origin controls. */
-    public static function local_origin(string $canonical,array $server): bool {
-        $url=wp_parse_url($canonical);$host=strtolower((string)($url['host']??''));
-        $port=isset($url['port'])?':'.$url['port']:'';
-        $authority=strtolower((string)($server['HTTP_HOST']??''));
-        return in_array($server['REMOTE_ADDR']??'',array('127.0.0.1','::1'),true)
-            && preg_match('/^[a-z0-9_-]+\.test$/D',$host)===1
-            && ($authority===$host.$port||($port===''&&$authority===$host.':80'))
-            && ($url['scheme']??'')==='http';
-    }
     public static function serve(): void {
         $state=self::state();if(!$state['enabled'])return;
         $exempt=is_admin()||!empty($_GET['rest_route'])||Frontend_Policy::is_export_request()||Original_Access::current()||(defined('DOING_CRON')&&DOING_CRON)||(defined('WP_CLI')&&WP_CLI);
-        if(!self::should_serve(true,is_user_logged_in(),$exempt,self::page_target($_SERVER['REQUEST_URI']??'',(string)wp_parse_url(home_url('/'),PHP_URL_PATH)))||(!Origin_Context::request_home()&&!self::local_origin(Origin_Context::canonical(),$_SERVER)))return;
+        if(!self::should_serve(true,is_user_logged_in(),$exempt,self::page_target($_SERVER['REQUEST_URI']??'',(string)wp_parse_url(home_url('/'),PHP_URL_PATH)))||!Origin_Context::request_home())return;
         if(!defined('DONOTCACHEPAGE'))define('DONOTCACHEPAGE',true);
         while(ob_get_level()>0){if(!@ob_end_clean())break;}
         status_header(503);nocache_headers();

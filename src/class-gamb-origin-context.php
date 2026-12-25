@@ -32,7 +32,12 @@ final class Origin_Context {
     public static function request_home(?array $server=null): ?string {
         $server=$server??$_SERVER;$host=strtolower((string)($server['HTTP_HOST']??''));
         if($host===''&&PHP_SAPI==='cli')return self::canonical();
-        if(!preg_match('/^[a-z0-9.-]+(?::[0-9]{1,5})?$/D',$host))return null;
+        if(!preg_match('/^[a-z0-9.-]+(?::[0-9]{1,5})?$/D',$host)){
+            // Laragon can name a local .test project with underscores. Exact configured
+            // authority, HTTP and loopback only; do not accept aliases or forwarded hosts.
+            $canonical=self::canonical();
+            return self::local_test_authority($canonical,$server)?$canonical:null;
+        }
         foreach(array(self::canonical())as$url){
             $u=wp_parse_url($url);$authority=strtolower($u['host']).(isset($u['port'])?':'.$u['port']:'');
             $default=($u['scheme']==='http'?':80':':443');if($host!==$authority&&$host!==$authority.$default)continue;
@@ -41,6 +46,15 @@ final class Origin_Context {
             return self::base($url);
         }
         return null;
+    }
+    public static function local_test_authority(string $canonical,array $server): bool {
+        $url=wp_parse_url($canonical);$host=strtolower((string)($url['host']??''));
+        $port=isset($url['port'])?':'.$url['port']:'';
+        $authority=strtolower((string)($server['HTTP_HOST']??''));
+        return in_array($server['REMOTE_ADDR']??'',array('127.0.0.1','::1'),true)
+            && preg_match('/^[a-z0-9_-]+\.test$/D',$host)===1
+            && ($authority===$host.$port||($port===''&&$authority===$host.':80'))
+            && ($url['scheme']??'')==='http';
     }
     private static function https(array $server): bool {
         if(!empty($server['HTTPS'])&&strtolower((string)$server['HTTPS'])!=='off'||(string)($server['SERVER_PORT']??'')==='443')return true;

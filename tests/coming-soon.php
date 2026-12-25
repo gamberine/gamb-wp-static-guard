@@ -22,6 +22,6 @@ expect(Group::reorder($sample)===array('index.php','plugins.php','duplicator-pro
 expect(Group::reorder(array('index.php','plugins.php'))===array('index.php','plugins.php'),'Sem Gamb, nenhuma mudança.');
 $menu=$oldMenu;
 
-expect(Soon::local_origin('http://acolher_redesign.test/',array('HTTP_HOST'=>'acolher_redesign.test','REMOTE_ADDR'=>'127.0.0.1')),'Aceitar host local exato com sublinhado.');
-expect(!Soon::local_origin('http://acolher_redesign.test/',array('HTTP_HOST'=>'outro.test','REMOTE_ADDR'=>'127.0.0.1')),'Não aceitar host local diferente.');
-expect(!Soon::local_origin('http://acolher_redesign.test/',array('HTTP_HOST'=>'acolher_redesign.test','REMOTE_ADDR'=>'10.0.0.2')),'Não ampliar validação para clientes remotos.');
+expect(GambWPStaticGuard\Origin_Context::local_test_authority('http://acolher_redesign.test/',array('HTTP_HOST'=>'acolher_redesign.test','REMOTE_ADDR'=>'127.0.0.1')),'Aceitar host local exato com sublinhado.');
+expect(!GambWPStaticGuard\Origin_Context::local_test_authority('http://acolher_redesign.test/',array('HTTP_HOST'=>'outro.test','REMOTE_ADDR'=>'127.0.0.1')),'Não aceitar host local diferente.');
+expect(!GambWPStaticGuard\Origin_Context::local_test_authority('http://acolher_redesign.test/',array('HTTP_HOST'=>'acolher_redesign.test','REMOTE_ADDR'=>'10.0.0.2')),'Não ampliar validação para clientes remotos.');
