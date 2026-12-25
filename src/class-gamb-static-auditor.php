@@ -250,18 +250,17 @@ final class Gamb_Static_Auditor {
                 ? 'Este formulário precisa do WordPress para enviar. Preserve o endpoint dinâmico autorizado ou disponibilize um canal de contato alternativo na cópia estática; teste o envio.'
                 : 'Nenhum formulário Contact Form 7 está presente neste HTML. Verifique formulários carregados posteriormente. Se não houver uso, carregue os scripts do Contact Form 7 somente nas páginas com formulário e reconverta.'
         );
-        if (function_exists('wpcf7_enqueue_scripts')) {
-            try {
-                $reflection = new \ReflectionFunction('wpcf7_enqueue_scripts');
-                $file = wp_normalize_path((string)$reflection->getFileName());
-                $root = trailingslashit(wp_normalize_path(ABSPATH));
-                if (str_starts_with($file,$root) && strpos($file, '/contact-form-7/') !== false) {
-                    $finding['php_file'] = substr($file,strlen($root));
-                    $finding['php_line'] = $reflection->getStartLine();
-                    $finding['php_location'] = 'Início da função wpcf7_enqueue_scripts que gera a configuração';
-                }
-            } catch (\ReflectionException $error) { /* Keep HTML evidence when callback cannot be located. */ }
-        }
+        // Reflection itself reports absent functions; this optional diagnostic never calls CF7.
+        try {
+            $reflection = new \ReflectionFunction('wpcf7_enqueue_scripts');
+            $file = wp_normalize_path((string)$reflection->getFileName());
+            $root = trailingslashit(wp_normalize_path(ABSPATH));
+            if (str_starts_with($file,$root) && strpos($file, '/contact-form-7/') !== false) {
+                $finding['php_file'] = substr($file,strlen($root));
+                $finding['php_line'] = $reflection->getStartLine();
+                $finding['php_location'] = 'Início da função wpcf7_enqueue_scripts que gera a configuração';
+            }
+        } catch (\ReflectionException $error) { /* Keep HTML evidence when callback cannot be located. */ }
         return $finding;
     }
     public static function unresolved_reference_locations(string $html): array {
