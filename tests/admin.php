@@ -49,6 +49,11 @@ try {
     $escaped = "<html lang=\"pt-BR\">\n<script>var root='https:" . chr(92) . "/".chr(92)."/example.test".chr(92)."/wp-json".chr(92)."/';</script>\n</html>";
     $codes = Audit::inspect($escaped, false, true, $locations);
     expect(in_array('unresolved_cms_reference',$codes,true) && ($locations['unresolved_cms_reference']['html_line']??null)===2, 'Informar a linha original da referência JSON escapada.');
+    Audit::begin('conversion');
+    Audit::assert_safe('<html lang="pt-BR"><script>var wpcf7={"api":{"root":"https://example.test/wp-json/","namespace":"contact-form-7/v1"}};</script></html>', 'https://example.test/contato/', false, true, true, 'contato/index.html');
+    $cf = Audit::save(true);
+    $cfFinding = array_values(array_filter($cf['findings'],static fn($entry)=>$entry['code']==='unresolved_cms_reference'))[0];
+    expect(str_contains($cfFinding['probable_cause'],'Contact Form 7') && str_contains($cfFinding['how_to_fix'],'Nenhum formulário'), 'Identificar a configuração Contact Form 7 sem inventar presença de formulário.');
     foreach ($cases as [$name,$installation,$audit,$pending,$static_tone,$guard_tone]) {
         unset($GLOBALS['fixture_options'][Audit::PUBLICATION_OPTION]);
         $GLOBALS['fixture_options'][Installation::REPORT_OPTION]=$installation;

@@ -206,6 +206,7 @@ final class Gamb_Static_Auditor {
             $finding = array('severity' => 'CRITICAL', 'code' => $code, 'source' => self::safe_source($source),'stage'=>$final?'final':'origin');
             if ($final && $code === 'unresolved_cms_reference') {
                 $finding['reference_locations'] = self::unresolved_reference_locations($html);
+                $finding += self::known_dynamic_reference($html);
             }
             $finding += $locations[$code] ?? array();
             if ($file !== '') { $finding['file'] = self::safe_source($file); }
@@ -235,6 +236,32 @@ final class Gamb_Static_Auditor {
 
 
     /** Return locations only: no URLs, query values, HTML or inline code are saved. */
+    /** Attribute only a recognizable Contact Form 7 inline configuration, never infer from a generic REST URL. */
+    private static function known_dynamic_reference(string $html): array {
+        if (!preg_match('~<script\b[^>]*>[^<]*\bvar\s+wpcf7\s*=\s*[^<]*contact-form-7/v1~is', str_replace('\\/', '/', html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8')))) {
+            return array();
+        }
+        $hasForm = (bool) preg_match('~<form\b[^>]*class\s*=\s*["\x27][^"\x27]*\bwpcf7-form\b~i', $html);
+        $finding = array(
+            'probable_cause'=>'O JavaScript do Contact Form 7 inclui a configuração wpcf7 e uma rota REST do WordPress.',
+            'how_to_fix'=>$hasForm
+                ? 'Este formulário precisa do WordPress para enviar. Preserve o endpoint dinâmico autorizado ou disponibilize um canal de contato alternativo na cópia estática; teste o envio.'
+                : 'Nenhum formulário Contact Form 7 está presente neste HTML. Verifique formulários carregados posteriormente. Se não houver uso, carregue os scripts do Contact Form 7 somente nas páginas com formulário e reconverta.'
+        );
+        if (function_exists('wpcf7_enqueue_scripts')) {
+            try {
+                $reflection = new \ReflectionFunction('wpcf7_enqueue_scripts');
+                $file = wp_normalize_path((string)$reflection->getFileName());
+                $root = trailingslashit(wp_normalize_path(ABSPATH));
+                if (str_starts_with($file,$root) && strpos($file, '/contact-form-7/') !== false) {
+                    $finding['php_file'] = substr($file,strlen($root));
+                    $finding['php_line'] = $reflection->getStartLine();
+                    $finding['php_location'] = 'Início da função wpcf7_enqueue_scripts que gera a configuração';
+                }
+            } catch (\ReflectionException $error) { /* Keep HTML evidence when callback cannot be located. */ }
+        }
+        return $finding;
+    }
     public static function unresolved_reference_locations(string $html): array {
         $found = array();
         $document = Gamb_DOM_Parser::parse($html);
