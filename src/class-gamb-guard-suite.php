@@ -137,7 +137,7 @@ class Gamb_Security_Suite {
 	}
 
 	private static function private_asset_pattern() {
-		return '.*\\.map(?:\\.(?:gz|br))?|(?:package(?:-lock)?|npm-shrinkwrap|composer|bower)\\.json|(?:tsconfig|jsconfig)(?:\\.[A-Za-z0-9_-]+)?\\.json|(?:webpack|vite|rollup)\\.config\\.(?:js|mjs|cjs)|(?:gulpfile|gruntfile)\\.(?:js|mjs|cjs)';
+		return '.*\\.map(?:\\.(?:gz|br))?|(?:package(?:-lock)?|npm-shrinkwrap|composer|bower)\\.json|(?:tsconfig|jsconfig)(?:\\.[A-Za-z0-9_-]+)?\\.json|(?:webpack|vite|rollup|tailwind|postcss|eslint|prettier|babel|jest|vitest|next|nuxt|svelte|astro)\\.config\\.(?:js|mjs|cjs)|(?:gulpfile|gruntfile)\\.(?:js|mjs|cjs)';
 	}
 
 	public static function get_base_dir_for_kind( $kind ) {
@@ -432,7 +432,7 @@ class Gamb_Security_Suite {
 			$html = preg_replace( "#//\#[ \\t]*sourceURL=[^\\s<\"\x27]+#", "", $html );
 			$html = str_replace( array( "/* document.write */ ", "/* document.write */" ), "", $html );
 			$html = preg_replace( "#(<link\\b[^>]*?)\\s+id=[\x27\"][^\x27\"]+-css[\x27\"]#i", "$1", $html );
-			$html = preg_replace( "#(<script\\b[^>]*?)\\s+id=[\x27\"][^\x27\"]+-js(?:-(?:after|before|extra))?[\x27\"]#i", "$1", $html );
+			$html = preg_replace( "#(<script\\b[^>]*?)\\s+id=[\x27\"][^\x27\"]+-js(?:-(?:after|before|extra|translations))?[\x27\"]#i", "$1", $html );
 			$html = preg_replace( "#\\s+data-gt-orig-domain=[\x27\"][^\x27\"]*[\x27\"]#i", "", $html );
 		}
 
@@ -498,7 +498,9 @@ class Gamb_Security_Suite {
 									"" === $t ||
 									in_array( $t, array( "logged-in", "admin-bar", "customize-support", "wp-embed-responsive", "wp-custom-logo" ), true ) ||
 									$t === "theme-" . $stylesheet_slug ||
-									$t === "theme-" . $template_slug
+									$t === "theme-" . $template_slug ||
+							$t === "wp-theme-" . $stylesheet_slug ||
+							$t === "wp-theme-" . $template_slug
 								) {
 									continue;
 								}

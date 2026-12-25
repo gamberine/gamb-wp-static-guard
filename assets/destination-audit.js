@@ -22,7 +22,6 @@
       var limits=node('ul');(r.limitations||[]).forEach(function(text){limits.appendChild(node('li',text));});box.appendChild(node('h3','Limites e cobertura'));box.appendChild(limits);
     }
     function refresh(){return api.request('destination-audit').then(render);}
-    root.querySelector('[data-run-destination-audit]').addEventListener('click',function(){api.task('destination-audit','destination-audit',{},render,function(e){message.textContent=e.message+' O resultado anterior foi preservado.';});});
     root.querySelector('[data-save-audit-connectors]').addEventListener('click',function(){api.task('audit-connectors','audit-connectors',{enabled:root.querySelector('[data-tenable-enabled]').checked,scan_id:root.querySelector('[data-tenable-scan]').value.trim(),readonly_confirmed:root.querySelector('[data-tenable-readonly]').checked},refresh,function(e){message.textContent=e.message;});});
     return {refresh:refresh};
   };

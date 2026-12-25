@@ -37,7 +37,128 @@ final class Gamb_Static_Sanitizer {
         return false;
     }
 
-    public static function sanitize(string $html): string {
+    /**
+     * Drop a known, unused CF7 bundle only from a static document. Never remove
+     * shared WordPress libraries, scripts with unknown behavior or live forms.
+     */
+    public static function remove_unused_contact_form_assets(string $html, ?int &$removed = null): string {
+        $removed = 0;
+        if (!Options::instance()->get('guard_hide_language_stack', true)
+            || !preg_match('~contact-form-7|\\bwpcf7\\b~i', $html)) { return $html; }
+        $doc = Gamb_DOM_Parser::parse($html);
+        $remove = array();
+        $has_config = false;
+        foreach (Gamb_DOM_Parser::elements($doc) as $element) {
+            $tag = strtolower($element->tagName);
+            $id = Gamb_DOM_Parser::attribute($element, 'id');
+            // Shortcodes, placeholders, templates and forms may be initialized later.
+            if (preg_match('~(?:^|\\s)(?:wpcf7(?:-[a-z0-9_-]+)?|contact-form-7)(?:\\s|$)~i', Gamb_DOM_Parser::attribute($element, 'class'))
+                || preg_match('~^wpcf7-~i', $id)) { return $html; }
+            foreach ($element->attributes as $attr) {
+                if (preg_match('~^(?:data-wpcf7|data-contact-form-7)~i', $attr->name)
+                    || (in_array($attr->name, array('name','action','data-src','data-url'), true) && preg_match('~wpcf7|contact-form-7~i', $attr->value))) { return $html; }
+            }
+            if (!in_array($tag, array('script','link'), true)) { continue; }
+            $url = Gamb_DOM_Parser::attribute($element, $tag === 'script' ? 'src' : 'href');
+            $path = (string)parse_url($url, PHP_URL_PATH);
+            $host = parse_url($url, PHP_URL_HOST);
+            if ($host && strcasecmp($host,(string)parse_url(home_url('/'),PHP_URL_HOST)) !== 0) {
+                if ($tag === 'script' || stripos($url,'contact-form-7') !== false) { return $html; }
+                continue;
+            }
+            $cf7_asset = (bool)preg_match('~(?:^|/)wp-content/plugins/contact-form-7/(?:includes|assets)/[^?#]+\\.(?:js|css)$~iD', $path);
+            if (!$cf7_asset && preg_match('~/v/([A-Za-z0-9_-]+)(?:\\.(?:js|css))?$~D', $path, $token)) {
+                $info = Gamb_Security_Suite::decrypt_token($token[1]);
+                $cf7_asset = $info && $info['kind'] === 'x' && preg_match('~^contact-form-7/(?:includes|assets)/[^?#]+\\.(?:js|css)$~iD', $info['rel']);
+            }
+            if ($url !== '' && $cf7_asset) { $remove[] = $element; continue; }
+            if ($tag !== 'script') { continue; }
+            if ($url !== '') {
+                $other = self::inspectable_local_script($url);
+                if ($other === null || preg_match('~\bwpcf7\b|contact-form-7~i',$other)) { return $html; }
+                continue;
+            }
+            $js = trim($element->textContent);
+            // WordPress appends a sourceURL to inline scripts; only strip this precise
+            // trailing annotation for recognition (not arbitrary executable text).
+            if ($id === 'contact-form-7-js-before') {
+                $js = trim((string)preg_replace('~\r?\n[\t ]*//[#@][\t ]*sourceURL=contact-form-7-js-before[\t ]*\z~', '', $js));
+            }
+            if (preg_match('~^var\\s+wpcf7\\s*=\\s*(\\{.*\\})\\s*;?\\s*$~sD', $js, $m)) {
+                $config = json_decode($m[1], true);
+                if (is_array($config) && ($config['api']['namespace'] ?? '') === 'contact-form-7/v1') {
+                    $has_config = true; $remove[] = $element; continue;
+                }
+            }
+            if ($id === 'contact-form-7-js-translations' && str_contains($js, 'wp.i18n.setLocaleData')
+                && preg_match('~\\}\\s*\\)\\s*\\(\\s*["\\x27]contact-form-7["\\x27]\\s*,~', $js)) { $remove[] = $element; continue; }
+            // Unknown inline consumers (including dynamic initialization) keep the bundle intact.
+            if (preg_match('~\\bwpcf7\\b|contact-form-7|\\[contact-form-7\\b~i', $js)) { return $html; }
+        }
+        if (!$has_config || !$remove || preg_match('~\\[contact-form-7\\b~i', $html)) { return $html; }
+        foreach ($remove as $element) { if ($element->parentNode) { $element->parentNode->removeChild($element); $removed++; } }
+        $removed += self::prune_orphan_wp_i18n($doc);
+        return Gamb_DOM_Parser::html($doc);
+    }
+
+    /** Read only a verified public JS asset from this WordPress installation. */
+    private static function inspectable_local_script(string $url): ?string {
+        $parsed = parse_url($url);
+        if (!$parsed || (isset($parsed['scheme']) && !in_array(strtolower($parsed['scheme']),array('http','https'),true)) || (isset($parsed['host']) && strcasecmp($parsed['host'], (string)parse_url(home_url('/'),PHP_URL_HOST)) !== 0)) { return null; }
+        $path = rawurldecode($parsed['path'] ?? '');
+        $file = null;
+        if (preg_match('~/v/([A-Za-z0-9_-]+)(?:\\.js)?$~D',$path,$m)) {
+            $decoded = Gamb_Security_Suite::decrypt_token($m[1]);
+            if ($decoded) { $file = $decoded['disk']; }
+        } elseif (preg_match('~/(wp-content|wp-includes)/(.+\\.js)$~iD',$path,$m) && Gamb_Security_Suite::is_public_asset($m[2])) {
+            $base = realpath($m[1] === 'wp-content' ? WP_CONTENT_DIR : ABSPATH . 'wp-includes');
+            $candidate = $base ? realpath($base . '/' . $m[2]) : false;
+            if ($candidate && str_starts_with(wp_normalize_path($candidate),trailingslashit(wp_normalize_path($base)))) { $file = $candidate; }
+        }
+        if (!$file || !is_file($file) || strtolower(pathinfo($file,PATHINFO_EXTENSION)) !== 'js' || filesize($file)>1048576) { return null; }
+        $js = file_get_contents($file);
+        return is_string($js) ? $js : null;
+    }
+
+    /**
+     * CF7 can be the sole consumer of the core i18n/hooks bundle. Only prune
+     * exact core handles when every remaining executable script is inspectable
+     * and no use of wp, dynamic code loading or related globals is detected.
+     */
+    private static function prune_orphan_wp_i18n(object $doc): int {
+        $drop = array(); $handles = array();
+        $uncertain = '~\\b(?:wp|wpcf7|swv|globalThis|eval|Function|import|require|XMLHttpRequest|fetch|Worker)\\b|window\\s*\\[|self\\s*\\[|createElement\\s*\\(\\s*["\\x27]script|document\\s*\\.\\s*write|<script\\b~i';
+        foreach (Gamb_DOM_Parser::elements($doc) as $element) {
+            foreach ($element->attributes as $attr) {
+                if (str_starts_with(strtolower($attr->name),'on') && preg_match($uncertain, $attr->value)) { return 0; }
+            }
+            if (strtolower($element->tagName) !== 'script') { continue; }
+            $type = strtolower(trim(Gamb_DOM_Parser::attribute($element,'type')));
+            if ($type !== '' && !in_array($type,array('text/javascript','application/javascript','module','text/ecmascript','application/ecmascript'),true)) { continue; }
+            $id = Gamb_DOM_Parser::attribute($element,'id');
+            $src = Gamb_DOM_Parser::attribute($element,'src');
+            $path = (string)parse_url($src,PHP_URL_PATH);
+            // Exact WP-generated identifiers and official local file paths only.
+            if (in_array($id,array('wp-i18n-js','wp-hooks-js'),true)
+                && preg_match('~/wp-includes/js/dist/(i18n|hooks)(?:\\.min)?\\.js$~D',$path,$m)
+                && $id === 'wp-'.$m[1].'-js' && self::inspectable_local_script($src)!==null) {
+                $handles[$id]=true; $drop[]=$element; continue;
+            }
+            if ($id === 'wp-i18n-js-after' && $src==='') {
+                $code = trim((string)preg_replace('~\\r?\\n[\\t ]*//[#@][\\t ]*sourceURL=wp-i18n-js-after[\\t ]*\\z~','',trim($element->textContent)));
+                if (preg_match('~^wp\\.i18n\\.setLocaleData\\(\\s*\\{\\s*["\\x27]' . preg_quote('text direction\u0004ltr','~') . '["\\x27]\\s*:\\s*\\[\\s*["\\x27](?:ltr|rtl)["\\x27]\\s*\\]\\s*\\}\\s*\\)\\s*;?$~D',$code)) { $drop[]=$element; continue; }
+                return 0;
+            }
+            $code = $src!=='' ? self::inspectable_local_script($src) : $element->textContent;
+            if ($code===null || preg_match($uncertain,$code)) { return 0; }
+        }
+        if (!isset($handles['wp-i18n-js'],$handles['wp-hooks-js'])) { return 0; }
+        $count=0;
+        foreach ($drop as $element) { if ($element->parentNode) { $element->parentNode->removeChild($element); $count++; } }
+        return $count;
+    }
+
+    public static function sanitize(string $html, ?string $advisory_source = null): string {
         $guard = Gamb_Security_Suite::get_instance();
         $html = $guard->rewrite_wp_paths_to_tokens($html);
         $document = Gamb_DOM_Parser::parse($html);
@@ -108,16 +229,25 @@ final class Gamb_Static_Sanitizer {
                     if (Installation_Checks::external_url($url)) {
                         $absolute = str_starts_with($url, '//') ? 'https:' . $url : $url;
                         $parts = wp_parse_url($absolute);
-                        if (!empty($parts['host']) && strtolower($parts['scheme'] ?? '') === 'https') {
-                            $origin = 'https://' . strtolower($parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : ''); $origins[$origin] = true;
-                            // Turnstile deve usar o endpoint oficial rotativo, sem proxy, cache ou hash fixo.
-                            $dynamic_script = 'script' === $tag && ($absolute === 'https://challenges.cloudflare.com/turnstile/v0/api.js'
-                                || (strtolower($parts['host']) === 'www.googletagmanager.com' && ($parts['path'] ?? '') === '/gtag/js'));
-                            if (!$dynamic_script && !('link' === $tag && strtolower($parts['host']) === 'fonts.googleapis.com')) {
-                                if (!preg_match('/^(?:sha(?:256|384|512)-[A-Za-z0-9+\/=]+\s*)+$/D', Gamb_DOM_Parser::attribute($element, 'integrity'))) { $element->setAttribute('integrity', self::remote_integrity($absolute)); }
-                                $element->setAttribute('crossorigin', 'anonymous');
-                            }
-                        } else { throw new \RuntimeException('CRITICAL: dependência externa de script ou estilo sem HTTPS.'); }
+                        try {
+                            if (!empty($parts['host']) && strtolower($parts['scheme'] ?? '') === 'https') {
+                                $origin = 'https://' . strtolower($parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : ''); $origins[$origin] = true;
+                                // Turnstile deve usar o endpoint oficial rotativo, sem proxy, cache ou hash fixo.
+                                $dynamic_script = 'script' === $tag && ($absolute === 'https://challenges.cloudflare.com/turnstile/v0/api.js'
+                                    || (strtolower($parts['host']) === 'www.googletagmanager.com' && ($parts['path'] ?? '') === '/gtag/js'));
+                                if (!$dynamic_script && !('link' === $tag && strtolower($parts['host']) === 'fonts.googleapis.com')) {
+                                    if (!preg_match('/^(?:sha(?:256|384|512)-[A-Za-z0-9+\/=]+\s*)+$/D', Gamb_DOM_Parser::attribute($element, 'integrity'))) { $element->setAttribute('integrity', self::remote_integrity($absolute)); }
+                                    $element->setAttribute('crossorigin', 'anonymous');
+                                }
+                            } else { throw new \RuntimeException('CRITICAL: dependência externa de script ou estilo sem HTTPS.'); }
+                        } catch (\RuntimeException $error) {
+                            if ($advisory_source === null) { throw $error; }
+                            Gamb_Static_Auditor::conversion_warning('external_asset', $advisory_source,
+                                'O script ou estilo externo foi omitido porque o transporte ou a integridade não pôde ser confirmado.',
+                                'Confira o endereço HTTPS e disponibilize uma cópia autorizada e íntegra. Teste o visual ou a interação afetada.');
+                            if ($element->parentNode) { $element->parentNode->removeChild($element); }
+                            continue;
+                        }
                     } elseif (!$preserve_script_order && 'script' === $tag && !$element->hasAttribute('defer') && !$element->hasAttribute('async')) {
                         $element->setAttribute('defer', 'defer');
                     }

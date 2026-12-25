@@ -103,6 +103,10 @@ $options->set( 'destination_url_type', 'relative' )->set( 'relative_path', '/pre
 $url = $engine->apply_url_replacement_mode( 'https://example.test/site/index.php/news/', 'index.html' );
 expect( $url === '/site/preview/news/', 'Converter permalinks para publicação estática.' );
 expect( $engine->apply_url_replacement_mode( $url, 'index.html' ) === $url, 'Evitar substituição duplicada.' );
+foreach (array('tailwind.config.js','postcss.config.mjs','webpack.config.js','vite.config.js','eslint.config.js') as $build_config) {
+    expect(!\GambWPStaticGuard\Gamb_Security_Suite::is_public_asset('assets/'.$build_config),'Bloquear configuracao de build sem uso publico.');
+}
+expect(\GambWPStaticGuard\Gamb_Security_Suite::is_public_asset('assets/tailwind.min.js'),'Preservar biblioteca frontend publica.');
 expect( ! \GambWPStaticGuard\Gamb_Security_Suite::is_public_asset( 'handler.php' ), 'Rejeitar código de servidor.' );
 expect( ! \GambWPStaticGuard\Gamb_Security_Suite::is_public_asset( 'database.sql' ), 'Rejeitar dump SQL.' );
 expect( ! \GambWPStaticGuard\Gamb_Security_Suite::is_public_asset( 'gamb-static-guard-backups/package.zip' ), 'Rejeitar diretório de backup.' );
@@ -232,5 +236,6 @@ require __DIR__ . '/autonomous.php';
 require __DIR__ . '/hsts.php';
 require __DIR__ . '/tls-origin-transport.php';
 require __DIR__ . '/html-audit-strict.php';
+require __DIR__ . '/coming-soon.php';
 require __DIR__ . '/optional-guard.php';
 echo $checks . " verificações independentes concluídas.\n";

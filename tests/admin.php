@@ -37,7 +37,23 @@ try {
     Audit::processing_failure();
     $blocked = get_option(Audit::PUBLICATION_OPTION);
     expect($blocked['findings'][0]['code'] === 'unresolved_cms_reference' && $blocked['findings'][0]['source'] === '/news/', 'Registrar o motivo e a rota sem parâmetros.');
-    expect(isset(Admin::configuration_blockers()['guard_strict_static_html']), 'Ligar o impedimento ao controle de exposição correspondente.');
+    expect(!isset(Admin::configuration_blockers()['guard_strict_static_html']), 'Alertas do conteúdo não bloqueiam a configuração.');
+    Audit::begin('conversion');
+    Audit::assert_safe("<form>\n<input name=\"_wpnonce\" value=\"temporary-test-value\">\n</form>",
+        'https://example.test/contato/', false, false, true, 'contato/index.html');
+    $report = Audit::save(true);
+    $f = $report['findings'][0];
+    expect($f['file']==='contato/index.html' && $f['html_line']===2 && $f['severity']==='WARNING' && $f['identifier']==='_wpnonce', 'Localizar o formulário sem impedir a geração.');
+    expect(!str_contains(json_encode($report), 'temporary-test-value') && str_contains($f['how_to_fix'],'formulário'), 'Relatório não inclui o valor do formulário.');
+    $locations = array();
+    $escaped = "<html lang=\"pt-BR\">\n<script>var root='https:" . chr(92) . "/".chr(92)."/example.test".chr(92)."/wp-json".chr(92)."/';</script>\n</html>";
+    $codes = Audit::inspect($escaped, false, true, $locations);
+    expect(in_array('unresolved_cms_reference',$codes,true) && ($locations['unresolved_cms_reference']['html_line']??null)===2, 'Informar a linha original da referência JSON escapada.');
+    Audit::begin('conversion');
+    Audit::assert_safe('<html lang="pt-BR"><script>var wpcf7={"api":{"root":"https://example.test/wp-json/","namespace":"contact-form-7/v1"}};</script></html>', 'https://example.test/contato/', false, true, true, 'contato/index.html');
+    $cf = Audit::save(true);
+    $cfFinding = array_values(array_filter($cf['findings'],static fn($entry)=>$entry['code']==='unresolved_cms_reference'))[0];
+    expect(str_contains($cfFinding['probable_cause'],'Contact Form 7') && str_contains($cfFinding['how_to_fix'],'Nenhum formulário'), 'Identificar a configuração Contact Form 7 sem inventar presença de formulário.');
     foreach ($cases as [$name,$installation,$audit,$pending,$static_tone,$guard_tone]) {
         unset($GLOBALS['fixture_options'][Audit::PUBLICATION_OPTION]);
         $GLOBALS['fixture_options'][Installation::REPORT_OPTION]=$installation;

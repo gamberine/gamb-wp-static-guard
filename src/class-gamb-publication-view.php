@@ -17,7 +17,7 @@ final class Publication_View {
         try { $base = Static_Engine::resolve_public_base($settings); }
         catch (\RuntimeException $error) { return $error->getMessage(); }
         if(class_exists(Origin_Context::class)&&Origin_Context::parent_domain($home,$base))return 'A instalação em subdomínio não pode apontar para o domínio principal.';
-        if(Destination_Audit::base($base)!==$home)return 'A ativação na URL principal exige uma entrega validada nesse mesmo endereço.';
+        if(Destination_Audit::base($base)!==$home)return 'A entrega atual aponta para outro endereço. Para apresentar o estático na raiz, desative URL personalizada, confirme o destino padrão e gere uma publicação completa para esse endereço.';
         if(($settings['destination_url_type']??'')==='offline')return 'Use endereços relativos ao domínio ou absolutos para apresentar o estático na raiz.';
         return null;
     }
