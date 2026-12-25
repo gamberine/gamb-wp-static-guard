@@ -108,18 +108,19 @@ final class Admin_Insights {
         $resources=$resources?:($installation['resources']??array());$alerts=array();
         foreach ($installation['checks']??array() as $check) { if (($check['status']??'')!=='ok') { $check['how_to_fix']=self::recommendations((string)($check['id']??''));$alerts[]=$check; } }
         if (empty($installation['checked_at'])) {
-            $alerts[]=array('id'=>'diagnostics','status'=>'warning','message'=>empty($installation['stale'])?'O diagnóstico da instalação ainda não foi executado.':'A configuração mudou desde o último diagnóstico.','how_to_fix'=>'Abra Diagnóstico da instalação e clique em Verificar novamente.');
+            $alerts[]=array('id'=>'diagnostics','status'=>'warning','message'=>empty($installation['stale'])?'O diagnóstico da instalação ainda não foi executado.':'A configuração mudou desde o último diagnóstico.','how_to_fix'=>'Em Preparar e validar, clique em Validar.');
         }
         $publication=get_option(Gamb_Static_Auditor::PUBLICATION_OPTION,array());$origin=get_option(Gamb_Static_Auditor::ORIGIN_OPTION,array());$legacy=get_option(Gamb_Static_Auditor::REPORT_OPTION,array());
-        return array('output_inventory'=>get_option(Output_Inventory::REPORT_OPTION,array()),'presentation'=>Publication_View::status(),'installation'=>$installation,'alerts'=>$alerts,'dependencies'=>$resources,'publication_audit'=>$publication,'origin_audit'=>$origin,'previous_audit'=>(!$publication&&!$origin)?$legacy:array(),'publication'=>self::publication($page),'downloads'=>array_map(static fn($type)=>html_entity_decode(wp_nonce_url(admin_url('admin-post.php?action=gamb_guard_report&type='.$type),'gamb_guard_report_'.$type),ENT_QUOTES,'UTF-8'),array_combine(array('summary','publication','origin','files','defensive'),array('summary','publication','origin','files','defensive'))));
+        return array('delivery_ready'=>Publication_View::local_delivery_error(Options::instance()->get_all())===null,'conversion_report'=>get_option(Gamb_Static_Auditor::CONVERSION_OPTION,array()),'output_inventory'=>get_option(Output_Inventory::REPORT_OPTION,array()),'presentation'=>Publication_View::status(),'installation'=>$installation,'alerts'=>$alerts,'dependencies'=>$resources,'publication_audit'=>$publication,'origin_audit'=>$origin,'previous_audit'=>(!$publication&&!$origin)?$legacy:array(),'publication'=>self::publication($page),'downloads'=>array_map(static fn($type)=>html_entity_decode(wp_nonce_url(admin_url('admin-post.php?action=gamb_guard_report&type='.$type),'gamb_guard_report_'.$type),ENT_QUOTES,'UTF-8'),array_combine(array('summary','publication','origin','files','defensive','conversion'),array('summary','publication','origin','files','defensive','conversion'))));
     }
     public static function download(): void {
         if (!current_user_can('manage_options')) { wp_die('Acesso não autorizado.','',array('response'=>403)); }
         $type=isset($_GET['type'])?sanitize_key(wp_unslash($_GET['type'])):'';
-        if (!in_array($type,array('summary','publication','origin','files','defensive'),true)) { wp_die('Relatório inválido.','',array('response'=>400)); }
+        if (!in_array($type,array('summary','publication','origin','files','defensive','conversion'),true)) { wp_die('Relatório inválido.','',array('response'=>400)); }
         check_admin_referer('gamb_guard_report_'.$type);
         if ($type==='files') { $data=self::publication(1,true); }
         elseif ($type==='summary') { $data=self::snapshot();unset($data['downloads']);$data['publication']=self::publication(1,true); }
+        elseif ($type==='conversion') { $data=get_option(Gamb_Static_Auditor::CONVERSION_OPTION,array()); }
         elseif ($type==='defensive') { $data=Destination_Audit::latest(); }
         else { $data=get_option($type==='origin'?Gamb_Static_Auditor::ORIGIN_OPTION:Gamb_Static_Auditor::PUBLICATION_OPTION,array()); }
         while(ob_get_level()>0){if(!@ob_end_clean())break;}

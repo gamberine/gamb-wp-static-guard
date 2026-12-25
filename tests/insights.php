@@ -20,9 +20,9 @@ try {
     expect(count($report['checks'])>=11&&count($report['records'])===2,'Persistir controles e documentos, inclusive aprovações.');
     expect(in_array('pagina/index.html',array_column($report['records'],'source'),true),'Preservar o caminho relativo dos documentos.');
     expect(get_option(Evidence::ORIGIN_OPTION)===$origin,'Auditoria da publicação não substitui a origem.');
-    file_put_contents($folder.'/pagina/index.html','<html>Fatal error: fixture</html>');$failed=false;
-    try{Evidence::audit_directory($folder,'delivered');}catch(RuntimeException $e){$failed=true;}
-    $report=get_option(Evidence::PUBLICATION_OPTION);expect($failed&&!$report['success']&&!empty($report['findings'][0]['how_to_fix']),'Falha detalhada inclui providência.');
+    file_put_contents($folder.'/pagina/index.html','<html>Fatal error: fixture</html>');
+    $report=Evidence::audit_directory($folder,'delivered');
+    expect(!$report['success'] && $report['documents']===2 && !empty($report['findings'][0]['how_to_fix']),'Registrar alertas e verificar todos os documentos.');
     $finding=$report['findings'][0];
     expect($finding['stage']==='final' && str_contains($finding['where'],'após o tratamento'),'Registrar etapa final na auditoria da pasta entregue.');
     expect(str_contains($finding['probable_cause'],'Compare com a origem') && str_contains($finding['how_to_fix'],'log PHP'),'Erro final orienta comparação e investigação pelo log sem atribuição inventada.');

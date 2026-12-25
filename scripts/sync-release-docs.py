@@ -18,7 +18,7 @@ def replace_one(source, pattern, replacement, description):
 
 def render(root):
     changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
-    heading = re.search(r"^## (\d+(?:\.\d+){2,3}) [—-] (\d{2}/\d{2}/\d{4})\s*$", changelog, re.M)
+    heading = re.search(r"^## (\d+(?:\.\d+){2,3}(?:-rc\.\d+)?) [—-] (\d{2}/\d{2}/\d{4})\s*$", changelog, re.M)
     if not heading:
         raise ValueError("CHANGELOG.md precisa começar com uma versão e data válidas.")
     version, date = heading.groups()
@@ -28,10 +28,10 @@ def render(root):
     if not bullets or any(line.strip() and not line.startswith("- ") for line in section.splitlines()):
         raise ValueError("Use um item por linha no bloco mais recente do CHANGELOG.md.")
     for filename, pattern in (
-        ("gamb-wp-static-guard.php", r"^\s*\* Version: (\d+\.\d+\.\d+)$"),
-        ("gamb-wp-static-guard.php", r"^define\( 'GAMB_STATIC_WP_VERSION', '(\d+\.\d+\.\d+)' \);$"),
-        ("src/class-gamb-options.php", r"^\s*const VERSION\s*= '(\d+\.\d+\.\d+)';$"),
-        ("readme.txt", r"^Stable tag: (\d+\.\d+\.\d+)$"),
+        ("gamb-wp-static-guard.php", r"^\s*\* Version: (\d+\.\d+\.\d+(?:-rc\.\d+)?)$"),
+        ("gamb-wp-static-guard.php", r"^define\( 'GAMB_STATIC_WP_VERSION', '(\d+\.\d+\.\d+(?:-rc\.\d+)?)' \);$"),
+        ("src/class-gamb-options.php", r"^\s*const VERSION\s*= '(\d+\.\d+\.\d+(?:-rc\.\d+)?)';$"),
+        ("readme.txt", r"^Stable tag: (\d+\.\d+\.\d+(?:-rc\.\d+)?)$"),
     ):
         if re.findall(pattern, (root / filename).read_text(encoding="utf-8"), re.M) != [version]:
             raise ValueError(f"{filename} não está na mesma versão que o CHANGELOG.md ({version}).")
@@ -46,17 +46,17 @@ def render(root):
             raise ValueError(f"{name}: inclua uma única seção com id novidades.")
         rendered = re.sub(RELEASE_SECTION, lambda _: content, source, count=1, flags=re.S)
         if name == paths[0]:
-            rendered, count = re.subn(r"(?<=Versão )\d+(?:\.\d+){2,3}", version, rendered)
+            rendered, count = re.subn(r"(?<=Versão )\d+(?:\.\d+){2,3}(?:-rc\.\d+)?", version, rendered)
             if not count:
                 raise ValueError("Cabeçalho de versão do manual não encontrado.")
-            rendered = replace_one(rendered, r"(?:acompanha as funções da versão|usa como referência(?: publicada)? a versão) \d+(?:\.\d+){2,3}", f"usa como referência a versão {version}", "Referência do manual")
+            rendered = replace_one(rendered, r"(?:acompanha as funções da versão|usa como referência(?: publicada)? a versão) \d+(?:\.\d+){2,3}(?:-rc\.\d+)?", f"usa como referência a versão {version}", "Referência do manual")
             rendered = replace_one(rendered, r"Referência: série \d+\.\d+", f"Referência: série {'.'.join(version.split('.')[:2])}", "Série do manual")
             rendered, dates = re.subn(r"Revisado em \d{2}/\d{2}/\d{4}", f"Revisado em {date}", rendered)
             if not dates:
                 raise ValueError("Data do manual não encontrada.")
         else:
             desc = f"Versão {version} · {day.day} de {MONTHS[day.month - 1]} de {day.year}"
-            rendered = replace_one(rendered, r"Versão \d+\.\d+\.\d+ · [^<]+", desc, "Cabeçalho da apresentação")
+            rendered = replace_one(rendered, r"Versão \d+\.\d+\.\d+(?:-rc\.\d+)? · [^<]+", desc, "Cabeçalho da apresentação")
         out[file] = rendered
     return out
 

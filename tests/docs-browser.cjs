@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..'),out=path.join(__dirname,'runtime/docs-browser');fs.mkdirSync(out,{recursive:true});
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
-const version=read('gamb-wp-static-guard.php').match(/^\s*\* Version: (\d+\.\d+\.\d+)$/m)[1];
+const version=read('gamb-wp-static-guard.php').match(/^\s*\* Version: (\d+\.\d+\.\d+(?:-rc\.\d+)?)$/m)[1];
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{})});
  try{

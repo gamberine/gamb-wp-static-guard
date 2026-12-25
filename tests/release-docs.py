@@ -24,7 +24,7 @@ with TemporaryDirectory() as scratch:
         shutil.copyfile(root / file, path)
     changelog_path = fixture / "CHANGELOG.md"
     original = changelog_path.read_text(encoding="utf-8")
-    header = re.search(r"^## (\d+(?:\.\d+){2,3}) [—-] (\d{2}/\d{2}/\d{4})$", original, re.M).group(0)
+    header = re.search(r"^## (\d+(?:\.\d+){2,3}(?:-rc\.\d+)?) [—-] (\d{2}/\d{2}/\d{4})$", original, re.M).group(0)
     changelog_path.write_text(original.replace(header, header + "\n\n- Detalhe visível <teste> & seguro.", 1), encoding="utf-8")
     rendered = render(fixture)
     assert len(rendered) == 2
@@ -35,7 +35,7 @@ with TemporaryDirectory() as scratch:
     changelog_path.write_text(changelog_path.read_text(encoding="utf-8").replace(header, header.replace(" - ", " — "), 1), encoding="utf-8")
     assert render(fixture) == rendered
     manual = fixture / "assets/docs/manual.html"
-    current = re.search(r"^## (\d+(?:\.\d+){2,3})", original, re.M).group(1)
+    current = re.search(r"^## (\d+(?:\.\d+){2,3}(?:-rc\.\d+)?)", original, re.M).group(1)
     manual.write_text(manual.read_text(encoding="utf-8").replace("Versão " + current, "Versão 5.6.2.3").replace("a versão " + current, "a versão 5.6.2.3"), encoding="utf-8")
     assert render(fixture) == rendered
     readme = fixture / "readme.txt"

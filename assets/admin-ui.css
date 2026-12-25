@@ -995,3 +995,29 @@
 [data-installation-checks] .gamb-diagnostic-tag--warning { color: #713f12; background: #fef3c7; }
 [data-installation-checks] .gamb-diagnostic-tag--error { color: #881337; background: #ffe4e6; }
 [data-installation-checks] .gamb-diagnostic-tag--info { color: #1e3a8a; background: #dbeafe; }
+
+.gamb-convert-dock {
+    position: fixed;
+    z-index: 90;
+    bottom: 0;
+    left: var(--gamb-workspace-left, 180px);
+    width: var(--gamb-workspace-width, calc(100% - 210px));
+    box-sizing: border-box;
+    padding: .6rem 1rem;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+    background: #fff;
+    border-top: 2px solid #2271b1;
+}
+.gamb-convert-dock select { min-width: 0; max-width: 22rem; }
+.gamb-validation-result { margin: .8rem 0; padding: .65rem; border: 1px solid #c3c4c7; }
+.gamb-validation-result summary { font-weight: 600; cursor: pointer; }
+.gamb-workspace-ready .gamb-layout { padding-bottom: var(--gamb-dock-height, 60px); box-sizing: border-box; }
+.gamb-admin [hidden] { display: none !important; }
+@media(max-width:782px) {
+    .gamb-convert-dock { left: 0; width: 100%; }
+    .gamb-convert-dock select { flex: 1; max-width: 100%; }
+    .gamb-workspace-slot { margin-bottom: var(--gamb-dock-height, 110px); }
+}

@@ -7,6 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 class Frontend_Policy {
     public static function register() {
         self::normalize_loopback_export_https();
+        add_filter('do_shortcode_tag', array(__CLASS__, 'trace_export_shortcode'), 999, 2);
         add_action( 'template_redirect', array( __CLASS__, 'capture_error_scope' ), -10001 );
         add_action( 'template_redirect', array( __CLASS__, 'runtime_patterns' ), -10000 );
         add_action( 'template_redirect', array( __CLASS__, 'send_export_context' ), 0 );
@@ -76,6 +77,27 @@ class Frontend_Policy {
         $provided = $_SERVER['HTTP_X_GAMB_STATIC_EXPORT'] ?? '';
         return is_string( $provided ) && '' !== $provided && hash_equals( self::export_context_token(), $provided );
     }
+    /** Associate a captured nonce with the shortcode callback that actually returned it. */
+    public static function trace_export_shortcode($output, $tag) {
+        $trace = $_SERVER['HTTP_X_GAMB_CAPTURE_ID'] ?? '';
+        if (!is_string($trace) || !preg_match('/^[a-f0-9]{32}$/D',$trace) || !self::is_export_request()
+            || !is_string($output) || stripos($output,'_wpnonce') === false) { return $output; }
+        $callback = $GLOBALS['shortcode_tags'][$tag] ?? null;
+        if (!is_callable($callback)) { return $output; }
+        try {
+            $reflection = new \ReflectionFunction(\Closure::fromCallable($callback));
+            $file = wp_normalize_path((string)$reflection->getFileName());
+            $root = trailingslashit(wp_normalize_path(ABSPATH));
+            if (str_starts_with($file,$root)) {
+                set_transient('gamb_capture_'.$trace, array('shortcode'=>sanitize_key($tag),
+                    'php_file'=>substr($file,strlen($root)), 'php_line'=>$reflection->getStartLine(),
+                    'php_location'=>'Início do callback que produziu o campo temporário'), 60);
+            }
+        } catch (\ReflectionException $error) {
+            // HTML evidence remains available for callbacks without source information.
+        }
+        return $output;
+    }
     public static function capture_error_scope() {
         if ( ! self::is_export_request() ) { return; }
         $previous = ini_get( 'display_errors' ); $previous_reporting = error_reporting();
@@ -108,7 +130,7 @@ class Frontend_Policy {
     public static function asset_url( $url ) { if ( ! is_string( $url ) || '' === $url ) { return $url; } return ! is_admin() && Options::instance()->get( 'guard_active_on_live_site', true ) ? remove_query_arg( 'ver', $url ) : $url; }
 
     /** A exportação interrompe a entrega se ainda depender de uma rota interna não resolvida. */
-    public static function postprocess_html( $html, string $source = '' ) {
+    public static function postprocess_html( $html, string $source = '', bool $advisory = false ) {
         $guard = Gamb_Security_Suite::get_instance();
         if (Options::instance()->get('guard_disable_speculation', true)) {
             $html = preg_replace( '~<script\b[^>]*type=["\x27]speculationrules["\x27][^>]*>.*?</script>~is', '', $html );
@@ -123,13 +145,13 @@ class Frontend_Policy {
         $html = $guard->rewrite_mediaelement_export_path( $html );
         $html = $guard->rewrite_wp_paths_to_tokens( $html );
         $guard->register_tokens_in_content( $html );
-        if ( Options::instance()->get( 'guard_strict_static_html', true ) ) {
+        if ( ! $advisory && Options::instance()->get( 'guard_strict_static_html', true ) ) {
             $normalized = str_replace( '\\/', '/', html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
             if ( preg_match( '~/(?:wp-content|wp-includes|wp-admin|wp-json)(?:/|[?"\x27\s<])|wp-embed~i', $normalized ) ) {
                 if ( '' !== $source ) { Gamb_Static_Auditor::record_unresolved_reference( $source ); }
                 throw new \RuntimeException( 'A validação encontrou uma referência interna não resolvida. A entrega foi interrompida; consulte o registro e revise os recursos da origem. Categorias: ' . implode( ', ', Gamb_Static_Auditor::unresolved_reference_kinds( $html ) ) . '.' );
             }
         }
-        return Gamb_Static_Sanitizer::sanitize( $html );
+        return Gamb_Static_Sanitizer::sanitize( $html, $advisory ? $source : null );
     }
 }

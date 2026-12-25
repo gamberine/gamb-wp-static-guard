@@ -10,19 +10,23 @@
     function fields(){return Array.from(root.querySelectorAll('[data-opt],.gamb-pt-checkbox,[data-public-url]')).filter(function(f){return urlKeys.indexOf(f.dataset.opt)===-1;});}
     function value(f){return f.type==='checkbox'?f.checked:(f.dataset.opt==='github_update_token'&&f.disabled?'':f.value);}
     fields().forEach(function(f){baseline.set(f,value(f));});
-    var recordedBlockers={}, formBlockers={};
+    var recordedBlockers={}, formBlockers={}, pendingFields=[];
     var blockerFields={invalid_public_url:'public_url',invalid_public_destination:'public_url',invalid_origin:'public_url',invalid_scheme:'public_url',invalid_url_path:'public_url',invalid_local:'local_dir',invalid_delivery:'delivery_method',invalid_environment:'destination_environment',invalid_url_type:'destination_url_type',invalid_presentation:'public_site_mode',static_publication_not_ready:'public_site_mode',missing_types:'post_types'};
-    function setPublicationBlockers(items){recordedBlockers=items||{};syncBlockingFields();}
-    function markPublicationError(error){var key=blockerFields[error.code];if(key){formBlockers[key]=error.message;syncBlockingFields();}}
+    function setPublicationBlockers(items){recordedBlockers=items||{};sync();}
+    function markPublicationError(error){var key=blockerFields[error.code];if(key){formBlockers[key]=error.message;sync();focusPending();}}
     function syncBlockingFields(){
+      pendingFields=[];
       var options=root.querySelectorAll('[data-blocking-option]');
       var values={};options.forEach(function(f){values[f.dataset.blockingOption]=f;});
       options.forEach(function(f){
         var key=f.dataset.blockingOption,label=root.querySelector('[data-blocking-label="'+key+'"]');
         var active=(f.type!=='checkbox'||f.checked)&&(key!=='audit_unresolved_shortcodes'||String(f.value).trim());
-        var reason=formBlockers[key]||(active&&recordedBlockers[key])||'';
+        var reason=formBlockers[key]||(active&&baseline.get(f)===value(f)&&recordedBlockers[key])||'';
         if(key==='local_dir'&&values.delivery_method&&values.delivery_method.value==='local'&&!String(f.value).trim())reason='Informe uma pasta para a entrega local.';
         if(key==='post_types'&&!root.querySelectorAll('.gamb-pt-checkbox:checked').length)reason='Selecione ao menos um tipo de conteúdo.';
+        if(key==='local_dir'&&values.delivery_method&&values.delivery_method.value!=='local')reason='';
+        if(key==='public_url'&&(!String(f.value).trim()||(f.validity&&!f.validity.valid)))reason='Informe a URL pública completa.';
+        if(reason)pendingFields.push(f);
         f.dataset.blockingActive=String(!!reason);
         f.setAttribute('aria-invalid',String(!!reason));
         if(label){
@@ -42,12 +46,23 @@
       status.textContent=urlSaving?'Confirmando e salvando a URL…':fieldsDirty?'Há alterações não salvas. Clique em Salvar configuração.':dirty?'Corrija e confirme a alteração da URL pública.':reviewRequired?'Confira e confirme Destino e endereços antes de converter.':'Configuração salva. Nenhuma alteração pendente.';
       root.querySelector('[data-settings-footer]').hidden=!dirty&&!root.querySelector('.gamb-panel:not([hidden])[data-settings-panel]');
       root.querySelector('[data-destination-review]').hidden=!reviewRequired;
-      root.querySelectorAll('.gamb-run-export-btn').forEach(function(b){b.disabled=busy||dirty||reviewRequired||paused;});
+      syncBlockingFields();
+      if(api.onBlockers){var actionable=pendingFields.slice();if(reviewRequired&&actionable.indexOf(publicInput)===-1)actionable.push(publicInput);if(dirty)fields().forEach(function(f){if(baseline.get(f)!==value(f)&&actionable.indexOf(f)===-1)actionable.push(f);});api.onBlockers(actionable);}
+      root.querySelectorAll('.gamb-run-export-btn').forEach(function(b){b.disabled=busy||dirty||reviewRequired||paused||pendingFields.length>0;});
       pluginButton.disabled=busy||!pluginAllowed||!pluginState.can_toggle;
       root.querySelector('[data-plugin-message]').textContent=pluginState.message;
       pluginButton.setAttribute('aria-checked',String(!paused));
       root.querySelector('[data-plugin-label]').textContent=paused?'pausado':'ativo';
-      mode.disabled=busy;publicInput.readOnly=busy||!urlState.custom;syncBlockingFields();
+      mode.disabled=busy;publicInput.readOnly=busy||!urlState.custom;
+    }
+    function focusPending(){
+      if(!api.onBlockers)return;
+      var button=root.querySelector('[data-resolve-fields]');
+      if(button&&!button.hidden&&button.onclick)button.onclick();
+    }
+    function canValidate(){
+      if(dirty||reviewRequired||pendingFields.length){focusPending();return false;}
+      return !paused;
     }
     function setPluginState(state){if(!state)return;pluginState=state;paused=state.paused;sync();}
     function renderUrl(state){
@@ -126,10 +141,10 @@
         if(cls)node.className=cls;
         return node;
       }
-      var hint=element('p','Opcional. Selecione apenas os shortcodes que devem impedir a publicação quando não forem renderizados.','gamb-help');
+      var hint=element('p','Opcional. Selecione os shortcodes que devem gerar alertas quando não forem renderizados.','gamb-help');
       hint.id='gamb-shortcode-picker-hint';
       picker.setAttribute('role','group');
-      picker.setAttribute('aria-label','Shortcodes que podem impedir a publicação');
+      picker.setAttribute('aria-label','Shortcodes que devem ser inspecionados');
       picker.setAttribute('aria-describedby',hint.id);
       picker.appendChild(hint);
       if(!names.length){
@@ -188,6 +203,6 @@
     });
     if(window.ResizeObserver){var footer=root.querySelector('[data-settings-footer]');new ResizeObserver(function(){root.style.setProperty('--gamb-save-footer-height',footer.getBoundingClientRect().height+'px');}).observe(footer);}
     sync();
-    return {changed:changed,sync:sync,setPluginState:setPluginState,setPublicationBlockers:setPublicationBlockers,markPublicationError:markPublicationError,isDirty:function(){return dirty;},canExport:function(){if(dirty||reviewRequired||paused){api.select(root.querySelector('[data-tab=settings]'),false);sync();return false;}return true;}};
+    return {canValidate:canValidate,changed:changed,sync:sync,setPluginState:setPluginState,setPublicationBlockers:setPublicationBlockers,markPublicationError:markPublicationError,isDirty:function(){return dirty;},canExport:function(){if(pendingFields.length){focusPending();return false;}if(dirty||reviewRequired||paused){api.select(root.querySelector('[data-tab=settings]'),false);sync();return false;}return true;}};
   };
 })();

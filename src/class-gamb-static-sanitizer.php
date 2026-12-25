@@ -37,7 +37,7 @@ final class Gamb_Static_Sanitizer {
         return false;
     }
 
-    public static function sanitize(string $html): string {
+    public static function sanitize(string $html, ?string $advisory_source = null): string {
         $guard = Gamb_Security_Suite::get_instance();
         $html = $guard->rewrite_wp_paths_to_tokens($html);
         $document = Gamb_DOM_Parser::parse($html);
@@ -108,16 +108,25 @@ final class Gamb_Static_Sanitizer {
                     if (Installation_Checks::external_url($url)) {
                         $absolute = str_starts_with($url, '//') ? 'https:' . $url : $url;
                         $parts = wp_parse_url($absolute);
-                        if (!empty($parts['host']) && strtolower($parts['scheme'] ?? '') === 'https') {
-                            $origin = 'https://' . strtolower($parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : ''); $origins[$origin] = true;
-                            // Turnstile deve usar o endpoint oficial rotativo, sem proxy, cache ou hash fixo.
-                            $dynamic_script = 'script' === $tag && ($absolute === 'https://challenges.cloudflare.com/turnstile/v0/api.js'
-                                || (strtolower($parts['host']) === 'www.googletagmanager.com' && ($parts['path'] ?? '') === '/gtag/js'));
-                            if (!$dynamic_script && !('link' === $tag && strtolower($parts['host']) === 'fonts.googleapis.com')) {
-                                if (!preg_match('/^(?:sha(?:256|384|512)-[A-Za-z0-9+\/=]+\s*)+$/D', Gamb_DOM_Parser::attribute($element, 'integrity'))) { $element->setAttribute('integrity', self::remote_integrity($absolute)); }
-                                $element->setAttribute('crossorigin', 'anonymous');
-                            }
-                        } else { throw new \RuntimeException('CRITICAL: dependência externa de script ou estilo sem HTTPS.'); }
+                        try {
+                            if (!empty($parts['host']) && strtolower($parts['scheme'] ?? '') === 'https') {
+                                $origin = 'https://' . strtolower($parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : ''); $origins[$origin] = true;
+                                // Turnstile deve usar o endpoint oficial rotativo, sem proxy, cache ou hash fixo.
+                                $dynamic_script = 'script' === $tag && ($absolute === 'https://challenges.cloudflare.com/turnstile/v0/api.js'
+                                    || (strtolower($parts['host']) === 'www.googletagmanager.com' && ($parts['path'] ?? '') === '/gtag/js'));
+                                if (!$dynamic_script && !('link' === $tag && strtolower($parts['host']) === 'fonts.googleapis.com')) {
+                                    if (!preg_match('/^(?:sha(?:256|384|512)-[A-Za-z0-9+\/=]+\s*)+$/D', Gamb_DOM_Parser::attribute($element, 'integrity'))) { $element->setAttribute('integrity', self::remote_integrity($absolute)); }
+                                    $element->setAttribute('crossorigin', 'anonymous');
+                                }
+                            } else { throw new \RuntimeException('CRITICAL: dependência externa de script ou estilo sem HTTPS.'); }
+                        } catch (\RuntimeException $error) {
+                            if ($advisory_source === null) { throw $error; }
+                            Gamb_Static_Auditor::conversion_warning('external_asset', $advisory_source,
+                                'O script ou estilo externo foi omitido porque o transporte ou a integridade não pôde ser confirmado.',
+                                'Confira o endereço HTTPS e disponibilize uma cópia autorizada e íntegra. Teste o visual ou a interação afetada.');
+                            if ($element->parentNode) { $element->parentNode->removeChild($element); }
+                            continue;
+                        }
                     } elseif (!$preserve_script_order && 'script' === $tag && !$element->hasAttribute('defer') && !$element->hasAttribute('async')) {
                         $element->setAttribute('defer', 'defer');
                     }

@@ -157,7 +157,7 @@ final class Output_Inventory {
         $this->files = array();
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->root,\FilesystemIterator::SKIP_DOTS)) as $file) {
             $relative = str_replace('\\','/',substr($file->getPathname(),strlen($this->root)+1));
-            if ($file->isLink()) { $this->finding('unsafe_path','CRITICAL',$relative,'file','Link simbólico'); continue; }
+            if ($file->isLink()) { throw new \RuntimeException('Link simbólico encontrado na pasta de geração. Confira a pasta e execute a conversão novamente.'); }
             if (!$file->isFile()) { continue; }
             if (count($this->files) >= 20000 || $file->getSize() > 104857600) { throw new \RuntimeException('A saída excede os limites de inventário.'); }
             $this->files[$relative] = array('size'=>$file->getSize(),'type'=>strtolower($file->getExtension()));
@@ -243,7 +243,7 @@ final class Output_Inventory {
         return $out.(($ref['query']??'')!==''?'?'.$ref['query']:'').($fragment!==''?'#'.rawurlencode($fragment):'');
     }
 
-    public function prepare(): array {
+    public function prepare(bool $advisory = false): array {
         $this->scan();
         foreach ($this->files as $path=>$info) {
             if (isset($this->aliases[$path])) { continue; }
@@ -251,7 +251,14 @@ final class Output_Inventory {
             if ($info['size']>20971520 && in_array($info['type'],array('html','css','js','mjs','json','svg'),true)) { throw new \RuntimeException('Documento excede o limite de inspeção.'); }
             $data=$this->read_content($path,$info['type']);
             $error=self::content_error($path,$data);
-            if ($error!==null) { $this->finding('mime_mismatch','CRITICAL',$path,'file',$error); }
+            if ($error !== null) {
+                $this->finding('mime_mismatch','CRITICAL',$path,'file',$error);
+                if ($advisory) {
+                    if (!unlink($this->root.'/'.$path)) { throw new \RuntimeException('Falha ao remover arquivo impróprio da saída.'); }
+                    unset($this->files[$path]);
+                    continue;
+                }
+            }
             if ($info['type']==='html' || $info['type']==='svg') {
                 $processor=new \WP_HTML_Tag_Processor($data);$this->ids[$path]=array();
                 while ($processor->next_tag()) {
@@ -277,7 +284,7 @@ final class Output_Inventory {
         foreach ($this->files as $path=>$info) { $inventory[]=array('path'=>$path,'type'=>$info['type'],'bytes'=>filesize($this->root.'/'.$path),'sha256'=>hash_file('sha256',$this->root.'/'.$path)); }
         $report=array('version'=>GAMB_STATIC_WP_VERSION,'checked_at'=>gmdate('c'),'success'=>!$this->has_critical,'files'=>$inventory,'references'=>$this->references,'findings'=>$this->findings,'network_requests'=>0,'limited'=>count($this->findings)>=1000,'limitations'=>array('Inspeção estática de arquivos, HTML, SVG e CSS. Código JavaScript dinâmico exige execução no navegador.','Dependências HTTPS explicitamente autorizadas não são baixadas nem certificadas pelo inventário.'));
         update_option(self::REPORT_OPTION,$report,false);
-        if ($this->has_critical) { throw new \RuntimeException('CRITICAL: inventário identificou recursos ausentes, inválidos ou dependências não autorizadas. O destino foi preservado.'); }
+        if ($this->has_critical && !$advisory) { throw new \RuntimeException('CRITICAL: inventário identificou recursos ausentes, inválidos ou dependências não autorizadas. O destino foi preservado.'); }
         return $report;
     }
 

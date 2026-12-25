@@ -2,6 +2,12 @@
 
 Este documento distingue a incorporação histórica das novas alterações. As datas correspondem ao registro verificável, sem reconstruir datas de commits inexistentes.
 
+## 6.0.6-rc.1 - 24/12/2026
+
+- Reúne instalação, origem e entrega em uma validação sequencial e mantém o comando de conversão visível.
+- Localiza alertas por página, arquivo de saída e linha identificável. A conversão registra dependências dinâmicas e orienta a correção de formulários.
+- Organiza os controles por finalidade e disponibiliza a auditoria do destino após a entrega local reconhecida.
+
 ## 6.0.5 - 21/12/2026
 
 - Respeita os controles GUARD desligados na exportação, na limpeza do HTML e na auditoria final.

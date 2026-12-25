@@ -17,7 +17,7 @@ class Operation_Progress {
     private const PAUSE_TIMEOUT = 300;
     private const LIVE = array('queued', 'running', 'paused');
     private const CANCELLABLE = array('settings', 'diagnostics', 'export', 'single');
-    const LABELS = array('static-import'=>'Importação de pacote estático', 'export'=>'Publicação estática', 'single'=>'Publicação do conteúdo', 'settings'=>'Aplicação das configurações', 'diagnostics'=>'Diagnóstico da instalação', 'updates'=>'Consulta de atualizações', 'audit'=>'Auditoria HTML WordPress', 'publication-audit'=>'Auditoria HTML estático', 'destination-audit'=>'Auditoria defensiva', 'audit-connectors'=>'Conectores de auditoria', 'destination'=>'Verificação do destino', 'backup'=>'Cópia de segurança', 'backup-delete'=>'Exclusão da cópia de segurança');
+    const LABELS = array('validate'=>'Validação sequencial', 'static-import'=>'Importação de pacote estático', 'export'=>'Publicação estática', 'single'=>'Publicação do conteúdo', 'settings'=>'Aplicação das configurações', 'diagnostics'=>'Diagnóstico da instalação', 'updates'=>'Consulta de atualizações', 'audit'=>'Auditoria HTML WordPress', 'publication-audit'=>'Auditoria HTML estático', 'destination-audit'=>'Auditoria defensiva', 'audit-connectors'=>'Conectores de auditoria', 'destination'=>'Verificação do destino', 'backup'=>'Cópia de segurança', 'backup-delete'=>'Exclusão da cópia de segurança');
 
     private static function lock() {
         $handle = @fopen(get_temp_dir() . 'gamb-operation-' . md5(ABSPATH) . '.lock', 'c');
@@ -246,7 +246,7 @@ class Operation_Progress {
                 $message=self::LABELS[$kind] . ': execução concluída.';
                 if (isset($data['files_count'])) { $message.=' ' . (int)$data['files_count'] . ' unidades processadas.'; }
                 if (isset($data['filename'])) { $message.=' Arquivo: ' . sanitize_file_name($data['filename']) . '.'; }
-                $warning=($kind==='updates' && empty($data['latest'])) || !empty($data['dependency_warnings']) || ($kind === 'diagnostics' && count(array_filter($data['installation']['checks'] ?? array(), static function($c) { return ($c['status'] ?? '') !== 'ok'; })));
+                $warning=!empty($data['warning_count']) || ($kind==='updates' && empty($data['latest'])) || !empty($data['dependency_warnings']) || ($kind === 'diagnostics' && count(array_filter($data['installation']['checks'] ?? array(), static function($c) { return ($c['status'] ?? '') !== 'ok'; })));
                 if ($warning) { $message.=' Há alertas; consulte os resultados.'; }
                 self::finish($warning ? 'warning' : 'success',$message);
             }

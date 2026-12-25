@@ -19,6 +19,7 @@ if ( ! defined( "ABSPATH" ) ) {
 class Static_Engine {
 
 	private static $instance = null;
+	private array $capture_location = array();
 	const UPDATE_ACTIVITY = 'gamb_static_guard_update_activity';
 	private const SCHEDULED_ACTOR = 'gamb_static_guard_scheduled_actor';
 
@@ -80,7 +81,7 @@ class Static_Engine {
 		} catch ( Operation_Cancelled $error ) {
 			throw $error;
 		} catch ( \Throwable $error ) {
-			Gamb_Static_Auditor::processing_failure();
+			Gamb_Static_Auditor::processing_failure($error);
 			$message = str_starts_with( $error->getMessage(), 'CRITICAL:' ) ? $error->getMessage() : 'CRITICAL: falha no processamento da publicação. Consulte a auditoria. O destino foi preservado.';
 			self::log_activity( $message );
 			return array( 'success' => false, 'message' => $message );
@@ -101,7 +102,7 @@ class Static_Engine {
 	private function perform_export( $scope, $post_id, bool $package_only = false, ?array $actor = null ) {
 		$source_revision=Publication_Status::revision();
 		Operation_Progress::phase('export',1,6,0,1,'Validando a origem e preparando a publicação.');
-		Gamb_Static_Auditor::begin();
+		Gamb_Static_Auditor::begin('conversion');
 		$opts = Options::instance();
 		if ( "" === $scope ) {
 			$scope = (string) $opts->get( "generate_type", "theme" );
@@ -195,9 +196,9 @@ class Static_Engine {
 				}
 
 				// Aplica camuflagem GUARD (tokenização /v/<token>, limpeza de comentários, sanitização DOM)
-				Gamb_Static_Auditor::assert_safe( $html, $url, untrailingslashit( $url ) === untrailingslashit( home_url( '/' ) ) );
+				Gamb_Static_Auditor::assert_safe( $html, $url, untrailingslashit( $url ) === untrailingslashit( home_url( '/' ) ), false, true, $rel_file, $this->capture_location );
 				$html = Installation_Checks::complete_document( $html, untrailingslashit( $url ) === untrailingslashit( home_url( '/' ) ), '404.html' === $rel_file );
-				$processed_html = Frontend_Policy::postprocess_html( $guard->cloak_html_content( $html ), $url );
+				$processed_html = Frontend_Policy::postprocess_html( $guard->cloak_html_content( $html ), $url, true );
 				$guard->register_tokens_in_content( $processed_html );
 				$dependency_audit->inspect_html( $processed_html, $url );
 
@@ -224,7 +225,7 @@ class Static_Engine {
 				}
 
 				$dest_file = $archive_dir . ltrim( $rel_file, "/\\" );
-				Gamb_Static_Auditor::assert_safe( $processed_html, $url, 'index.html' === $rel_file, true );
+				Gamb_Static_Auditor::assert_safe( $processed_html, $url, 'index.html' === $rel_file, true, true, $rel_file );
 				@wp_mkdir_p( dirname( $dest_file ) );
 				$this->write_export_file( $dest_file, $processed_html );
 				$exported_cnt++;
@@ -251,7 +252,7 @@ class Static_Engine {
 			if ( ! empty( $dependency_report['dependencies'] ) || $dependency_report['limited'] ) {
 				self::log_activity( sprintf( 'Inspeção da publicação: %d dependência(s) externa(s). Consulte o diagnóstico de instalação.', count( $dependency_report['dependencies'] ) ) );
 				if ( $opts->get( 'require_local_dependencies', false ) ) {
-					return array( 'success' => false, 'message' => 'A publicação exige recursos locais. Há dependências externas ou a inspeção atingiu seu limite; consulte o diagnóstico. O destino foi preservado.' );
+					Gamb_Static_Auditor::conversion_warning('external_dependencies', 'export', 'A inspeção identificou dependências externas ou atingiu seu limite.', 'Confira Validar > Dependências externas e teste a publicação sem acesso à origem.');
 				}
 			}
 		}
@@ -273,11 +274,12 @@ class Static_Engine {
             $exported_cnt++;
 		}
 		$inventory = new Output_Inventory( $archive_dir, home_url( '/' ), $this->public_base_url(), (string) $opts->get( 'destination_url_type', 'relative' ), array_merge( $opts->get_all(), array( 'approved_search_pages' => $search_approved ) ) );
-		$inventory->prepare();
+		$inventory_report = $inventory->prepare(true);
 		Installation_Checks::finalize_integrity( $archive_dir );
 		$inventory->refresh_hashes();
-		if ( 'theme' !== $scope ) { Gamb_Static_Auditor::audit_directory( $archive_dir ); }
-		else { Gamb_Static_Auditor::save( true ); }
+		$conversion_report = Gamb_Static_Auditor::save(true);
+		$warning_count = count($conversion_report['findings']) + count(array_filter($inventory_report['findings'] ?? array(), static fn($finding) => $finding['severity'] !== 'INFO'));
+		if ($warning_count) { self::log_activity(sprintf('Conversão com %d alerta(s). Consulte Validar > Alertas da conversão.', $warning_count)); }
 
 		// 5. Entrega no destino configurado (ZIP, Diretório Local, GitHub, AWS S3, FTP, SFTP)
 		Operation_Progress::phase('export',5,6,0,1,'Entregando os arquivos no destino configurado.');
@@ -287,12 +289,15 @@ class Static_Engine {
 			return array( 'success' => false, 'message' => $deploy_result->get_error_message() );
 		}
 		if ( $package_only ) {
-			return array( 'success' => true, 'package_only' => true, 'delivery_method' => 'zip', 'download_url' => $deploy_result['download_url'], 'zip_size' => $deploy_result['size_formatted'], 'files_count' => count( $deploy_result['files'] ), 'message' => 'Pacote validado. Nenhuma publicação, notificação ou alteração de roteamento foi executada.' );
+			return array( 'success' => true, 'package_only' => true, 'warning_count' => $warning_count, 'delivery_method' => 'zip', 'download_url' => $deploy_result['download_url'], 'zip_size' => $deploy_result['size_formatted'], 'files_count' => count( $deploy_result['files'] ), 'message' => ($warning_count ? 'Pacote gerado com alertas. ' : 'Pacote gerado sem alertas nos controles executados. ') . 'Nenhuma publicação, notificação ou alteração de roteamento foi executada.' );
 		}
 
 		Operation_Progress::phase('export',6,6,0,1,'Registrando a publicação e notificando a conclusão.');
 		if ( 'export' === $scope ) {
-			Publication_Status::complete($source_revision);
+			if ($delivery_method === 'local') {
+                delete_option(Gamb_Static_Auditor::PUBLICATION_OPTION);
+            }
+            Publication_Status::complete($source_revision);
 			Publication_Destination::remember_configuration();
 			$opts->set( 'first_full_export_completed', true );
 		}
@@ -331,6 +336,7 @@ class Static_Engine {
 			'first_full_export_completed' => (bool) $opts->get( 'first_full_export_completed', false ),
 			"success"         => true,
 			"scope"           => $scope,
+			"warning_count"   => $warning_count,
 			"scope_label"     => $scope_label,
 			"files_count"     => $exported_cnt,
 			"exported_at"     => $now_str,
@@ -511,6 +517,8 @@ class Static_Engine {
 	}
 
 	private function fetch_local_url_html( $url, $expected_404 = false ) {
+		$trace = str_replace('-', '', wp_generate_uuid4());
+		$this->capture_location = array();
 		$previous_display_errors = ini_get( 'display_errors' );
 		ini_set( 'display_errors', '0' );
 		try {
@@ -520,6 +528,7 @@ class Static_Engine {
 				"headers"   => array(
 					"User-Agent" => "Gamb-WP-Static-Guard/" . GAMB_STATIC_WP_VERSION,
 					'X-Gamb-Static-Export' => Frontend_Policy::export_context_token(),
+					'X-Gamb-Capture-ID' => $trace,
 				),
             );
             $resp = class_exists( Origin_Transport::class )
@@ -536,7 +545,12 @@ class Static_Engine {
 			self::log_activity( 'Captura recusada: status HTTP ou contexto da página incompatível em ' . $url . ' (HTTP ' . $code . ').' );
 			return '';
 		}
-		return (string) wp_remote_retrieve_body( $resp );
+		$location = get_transient('gamb_capture_'.$trace);
+        if (is_array($location)) {
+            $this->capture_location = $location;
+            delete_transient('gamb_capture_'.$trace);
+        }
+        return (string) wp_remote_retrieve_body( $resp );
 	}
 
 	/** URL pública também para canonical em modos relativo e offline. */
