@@ -4,6 +4,8 @@ Este documento distingue a incorporação histórica das novas alterações. As 
 
 ## 6.0.6 - 25/12/2026
 
+- A tag de publicação sinaliza e direciona ao primeiro impedimento ou alerta; a ativação na raiz orienta corrigir o destino e gerar uma entrega compatível, sem bloquear a conversão para outros destinos.
+
 - Agrupa os menus do ecossistema Gamb em ordem alfabética no final do menu lateral, com faixa identificadora e preservando a ordem dos demais plugins.
 
 - Incorpora Coming Soon como função independente, desligada por padrão, com logo centralizada, modelo responsivo, HTML opcional e switch administrativo com confirmação nos dois sentidos.

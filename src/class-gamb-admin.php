@@ -385,7 +385,7 @@ class Admin_Controller
         if ($activate) {
             $status = Publication_View::status($candidate);
             if (!$status['ready']) {
-                return new \WP_Error('static_publication_not_ready', 'O WordPress continua na URL principal. Conclua e valide uma publicação completa neste destino antes de ativar o modo estático. ' . $status['message'], array('status' => 400));
+                return new \WP_Error('static_publication_not_ready', 'O WordPress continua na URL principal. Conclua e valide uma publicação completa neste destino antes de ativar o modo estático. ' . $status['message'], array('status' => 400, 'activation_target'=>Publication_View::settings_error($candidate)!==null?((($candidate['delivery_method']??'')!=='local')?'delivery':'url'):'convert'));
             }
         }
         Operation_Progress::begin_commit();
@@ -630,8 +630,8 @@ class Admin_Controller
                 <button type="button" class="gamb-static-problem" data-static-problem data-open-panel="analysis" hidden></button>
             </div>
             <section class="gamb-convert-dock" aria-label="Escopo e publicação">
-                <span class="gamb-badge" data-publication-badge></span>
-                <span data-publication-message class="screen-reader-text"></span>
+                <button type="button" class="gamb-badge" data-publication-badge data-target="" aria-describedby="gamb-publication-status-description" aria-disabled="true"></button>
+                <span id="gamb-publication-status-description" data-publication-message class="screen-reader-text"></span>
                 <span id="gamb-scope-help" class="screen-reader-text">Escolha o conteúdo a exportar.</span>
                 <span data-first-full-notice class="screen-reader-text">A primeira entrega inclui o site completo.</span>
                 <label class="screen-reader-text" for="gamb-quick-scope">Escopo de conversão</label>
@@ -791,7 +791,7 @@ class Admin_Controller
                         <div class="gamb-callout gamb-project-mode">
                             <h3>Conteúdo na URL principal da instalação</h3>
                             <p>Endereço da origem <a href="<?php echo esc_url(home_url('/')); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html(home_url('/')); ?></a></p>
-                            <p data-public-site-status data-public-site-mode="<?php echo esc_attr($options['public_site_mode']); ?>"><?php echo esc_html(Publication_View::status()['message']); ?></p>
+                            <p role="status" data-public-site-status data-public-site-mode="<?php echo esc_attr($options['public_site_mode']); ?>"><?php echo esc_html(Publication_View::status()['message']); ?></p>
                             <?php if ($options['public_site_mode'] === 'wordpress'): ?><button type="button" class="button" data-activate-static>Ativar entrega estática na URL principal</button><?php endif; ?>
                             <p class="gamb-help">A URL principal usa a entrega local validada para o endereço da origem. O destino da próxima exportação pode ser configurado abaixo.</p>
                             <?php if (Publication_Destination::last_valid_configuration()): ?><button type="button" class="button" data-restore-settings>Restaurar configuração da última entrega completa</button><?php endif; ?>

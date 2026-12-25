@@ -96,14 +96,16 @@ for(const selector of ['[data-publication-badge]','[data-publication-message]','
 const publication={label:'Atualizado',tone:'success',message:'Entrega registrada.',sections:{static:{label:'Atenção',tone:'warning',message:'Diagnóstico com alerta.'},guard:{label:'Impedimento',tone:'error',message:'Auditoria reprovada.',target:'publication-audit'}}};
 const rows=[{filename:'fixture.sql',created_at:'23/11/2026',size_formatted:'1 MB',download_url:'https://example.test/download?file=fixture.sql'}];
 let confirmations=0,deletions=0,tokenRemovals=0,confirmToken=false;
+const publicationWindow={};vm.runInNewContext(source,{window:publicationWindow,document:{addEventListener(){}}});
 const context=vm.createContext({
+  window:publicationWindow,publicationData:null,publicationFields:[],activationIssue:null,
   root:{querySelector:selector=>nodes[selector],querySelectorAll:()=>[]},document:{createElement:element},busy:false,
   request:async route=>{assert(['publication-status','backups','github-token/remove'].includes(route));if(route==='github-token/remove'){tokenRemovals++;return {token_configured:false,token_locked:false};}return route==='backups'?rows:publication;},
   confirm:()=>{confirmations++;return confirmToken;},task:()=>{deletions++;},
   locked:new Map(), render:()=>{}, local:()=>{}, fail:error=>{throw error;},
   lock:value=>{const remove=nodes['[data-remove-github-token]'];if(value){context.locked.set(remove,remove.disabled);remove.disabled=true;}else{remove.disabled=context.locked.get(remove);context.locked.clear();}context.busy=value;},
 });
-for(const name of ['sectionBadges','publication','backups','githubTokenState','removeGithubToken','security']){
+for(const name of ['sectionBadges','renderPublicationBadge','publication','backups','githubTokenState','removeGithubToken','security']){
   const start=source.indexOf('    function '+name+'(');
   const line=start<0?'':source.slice(start).split(/\r?\n    (?:function |var |root\.|window\.)/)[0];
   assert(line,'Função ausente: '+name);vm.runInContext(line,context);
@@ -128,7 +130,7 @@ for(const name of ['sectionBadges','publication','backups','githubTokenState','r
   assert.equal(nodes['[data-section-badge="guard"]'].textContent,'Impedimento');
   assert.equal(nodes['[data-section-badge="guard"]'].title,'Auditoria reprovada.');
   assert.equal(nodes['[data-section-badge="guard"]'].dataset.target,'publication-audit');
-  assert.equal(nodes['[data-publication-badge]'].textContent,'Atualizado');
+  assert.equal(nodes['[data-publication-badge]'].textContent,'Impedimento');
   context.sectionBadges(undefined);
   publication.sections.guard={label:'Verificado',tone:'success',message:'Auditoria aprovada.'};
   await context.publication();assert.equal(nodes['[data-section-badge="guard"]'].dataset.tone,'success');
@@ -202,3 +204,17 @@ assert.equal(folder.result.dataset.tone,'error');
 assert.equal(folder.icon.hidden,true);
 
 require('./coming-soon.cjs');
+
+const badgeContext={window:{},document:{addEventListener(){}}};
+vm.runInNewContext(source,badgeContext);
+const badge=badgeContext.window.gambPublicationBadgeState;
+const published={label:'Atualizado',tone:'success',message:'OK'};
+assert.equal(badge(published,[],null).target,'');
+assert.equal(badge(published,[{dataset:{blockingActive:'true'}}],null).target,'fields');
+assert.equal(badge(published,[{dataset:{blockingActive:'false'}}],null).tone,'warning');
+const diagnostics={...published,sections:{static:{tone:'warning',target:'diagnostics'},guard:{tone:'error',target:'publication-audit'}}};
+assert.equal(badge(diagnostics,[],null).target,'publication-audit');
+assert.equal(badge(diagnostics,[],{target:'url',message:'Destino incorreto'}).target,'url');
+assert.equal(badge({...published,tone:'warning'},[],null).target,'convert');
+assert.match(markup, /button[^>]*data-publication-badge/);
+console.log('Tag de publicação: prioridade de impedimentos, alertas e navegação sequencial aprovada.');

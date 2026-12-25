@@ -82,7 +82,7 @@
       if(!window.confirm(prompt)){renderUrl(urlState);return Promise.resolve();}
       var persisted=false;urlSaving=true;sync();
       return api.task('settings','public-url',{custom:custom,public_url:desired,confirmed:true},function(state){
-        persisted=true;renderUrl(state);root.querySelector('[data-public-url-message]').textContent='URL salva automaticamente: '+state.url+' Confira o destino antes de converter.';
+        persisted=true;if(api.onActivationIssue)api.onActivationIssue(null);renderUrl(state);root.querySelector('[data-public-url-message]').textContent='URL salva automaticamente: '+state.url+' Confira o destino antes de converter.';
       },function(error){
         mode.setAttribute('aria-checked',String(urlState.custom));
         root.querySelector('[data-public-url-message]').textContent=(persisted?'URL salva; não foi possível atualizar o diagnóstico: ':'Não foi possível confirmar o salvamento da URL: ')+error.message;
@@ -103,7 +103,7 @@
       if(typesChanged){payload.post_types=Array.from(root.querySelectorAll('.gamb-pt-checkbox:checked')).map(function(f){return f.value;});}
       payload._destination_reviewed=publicInput.value===urlState.url&&!root.querySelector('#panel-settings').hidden;
       return api.task('settings','settings',payload,function(status){
-        submitted.forEach(function(v,f){baseline.set(f,v);});formBlockers={};reviewRequired=status.destination_review_required;setPluginState(status.plugin_state);setPublicationBlockers(status.configuration_blockers);
+        submitted.forEach(function(v,f){baseline.set(f,v);});if(api.onActivationIssue)api.onActivationIssue(null);formBlockers={};reviewRequired=status.destination_review_required;setPluginState(status.plugin_state);setPublicationBlockers(status.configuration_blockers);
         return Promise.resolve(api.onSaved(status)).finally(function(){var token=root.querySelector('[data-opt=github_update_token]');if(token&&token.disabled)baseline.set(token,'');changed();});
       });
     }
@@ -115,8 +115,9 @@
       if(!window.confirm('Ativar a entrega estática validada na URL principal desta instalação?'))return;
       api.task('settings','settings',{public_site_mode:'static'},function(status){
         root.querySelector('[data-public-site-status]').textContent=status.presentation.message;
+        if(api.onActivationIssue)api.onActivationIssue(null);
         activate.hidden=true;
-      },function(error){root.querySelector('[data-public-site-status]').textContent=error.message;});
+      },function(error){root.querySelector('[data-public-site-status]').textContent=error.message;if(api.onActivationIssue)api.onActivationIssue(error);});
     });
     var restore=root.querySelector('[data-restore-settings]');
     if(restore)restore.addEventListener('click',function(){

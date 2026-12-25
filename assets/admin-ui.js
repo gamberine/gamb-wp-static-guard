@@ -1,5 +1,20 @@
 (function () {
   'use strict';
+  // Choose the first actionable item in the validation sequence, with errors before alerts.
+  window.gambPublicationBadgeState=function(data,fields,activation){
+    if(!data)return null;
+    var sections=data.sections||{}, items=['static','guard'].map(function(key){return sections[key];}).filter(Boolean);
+    var configError=(fields||[]).some(function(field){return field.dataset.blockingActive==='true';});
+    var error=items.find(function(item){return item.tone==='error';});
+    var warning=items.find(function(item){return item.tone==='warning';});
+    if(configError)return {label:'Impedimento',tone:'error',target:'fields',message:'Resolva o primeiro campo com impedimento.'};
+    if(activation)return {label:'Impedimento',tone:'error',target:activation.target,message:activation.message};
+    if(error)return {label:'Impedimento',tone:'error',target:error.target||'diagnostics',message:error.message};
+    if((fields||[]).length)return {label:'Atenção',tone:'warning',target:'fields',message:'Confira a primeira configuração pendente.'};
+    if(warning)return {label:'Atenção',tone:'warning',target:warning.target||'diagnostics',message:warning.message};
+    if(data.tone==='warning'||data.tone==='error')return {label:data.label,tone:data.tone,target:'convert',message:data.message};
+    return {label:data.label,tone:data.tone,target:'',message:data.message};
+  };
   document.addEventListener('DOMContentLoaded', function () {
     var config=window.gambGuardData, root=document.getElementById('gamb-guard-admin-app'), single=document.querySelector('[data-gamb-single]');
     if (!config || (!root && !single)) return;
@@ -22,7 +37,7 @@
         if (!response.ok || !data || data.success === false || data.code) {
           var error = Error(data && data.message || 'Não foi possível concluir a operação.');
           error.status=response.status;
-          error.code=data&&data.code;
+          error.code=data&&data.code;error.data=data&&data.data;
           throw error;
         }
         return data;
@@ -102,7 +117,14 @@
       tab.dataset.pending=alerts.some(function(item){return item.tone==='error';})?'error':alerts.length?'warning':'';
       if(tab.dataset.pending)tab.setAttribute('aria-label',tab.textContent.trim()+' · '+(tab.dataset.pending==='error'?'Impedimento':'Atenção'));else tab.removeAttribute('aria-label');
     });var problem=root.querySelector('[data-static-problem]'),state=sections&&sections.static;if(problem&&state){problem.hidden=['warning','error','stale'].indexOf(state.state)<0&&state.tone!=='warning'&&state.tone!=='error';problem.textContent='STATIC: '+state.message;}}
-    function publication(){if(!root)return Promise.resolve();return request('publication-status').then(function(d){var b=root.querySelector('[data-publication-badge]');b.textContent=d.label;b.dataset.tone=d.tone;sectionBadges(d.sections);if(typeof settingsUI!=='undefined'&&settingsUI)settingsUI.setPublicationBlockers(d.configuration_blockers);root.querySelector('[data-publication-message]').textContent=d.message+(d.published_at?' Última entrega: '+(window.gambAdminTime?window.gambAdminTime(d.published_at):d.published_at)+'.':'');});}
+    var publicationData=null,publicationFields=[],activationIssue=null;
+    function renderPublicationBadge(){
+      var state=window.gambPublicationBadgeState(publicationData,publicationFields,activationIssue);if(!state)return;
+      var b=root.querySelector('[data-publication-badge]');b.textContent=state.label;b.dataset.tone=state.tone;b.dataset.target=state.target;b.title=state.message;b.setAttribute('aria-disabled',String(!state.target));
+      b.setAttribute('aria-label',state.label+(state.target?': abrir primeira pendência':''));
+      root.querySelector('[data-publication-message]').textContent=state.message+(publicationData.published_at?' Última entrega: '+(window.gambAdminTime?window.gambAdminTime(publicationData.published_at):publicationData.published_at)+'.':'');
+    }
+    function publication(){if(!root)return Promise.resolve();return request('publication-status').then(function(d){publicationData=d;sectionBadges(d.sections);if(typeof settingsUI!=='undefined'&&settingsUI)settingsUI.setPublicationBlockers(d.configuration_blockers);renderPublicationBadge();});}
     function stopWatching(id) {
       if(activeId!==id)return;
       clearTimeout(timer);
@@ -286,7 +308,28 @@
         if(tab){select(tab,true);tab.focus({preventScroll:true});}
       });
     });
-    var settingsUI=window.gambSettingsUI({root:root,config:config,request:request,task:task,isBusy:function(){return busy;},select:select,onBlockers:function(fields){
+    var statusBadge=root.querySelector('[data-publication-badge]');
+    statusBadge.addEventListener('click',function(){
+      var target=statusBadge.dataset.target;if(!target||busy)return;
+      if(target==='fields'){var resolve=root.querySelector('[data-resolve-fields]');if(resolve.onclick)resolve.onclick();return;}
+      if(target==='convert'){var convert=root.querySelector('.gamb-run-export-btn');if(convert){convert.focus();convert.scrollIntoView({block:'center'});}return;}
+      if(target==='url'||target==='delivery'){
+        select(root.querySelector('[data-tab="settings"]'),false);
+        var field=root.querySelector(target==='url'?'[data-use-project-url]':'[data-blocking-option="delivery_method"]');
+        if(field){field.focus();field.scrollIntoView({block:'center'});}return;
+      }
+      var detail=root.querySelector('#panel-'+target);var tab=tabs.find(function(item){return item.dataset.tab===target;})||root.querySelector('[data-tab="validation"]');
+      if(!tab)return;select(tab,false);
+      if(detail&&detail.tagName==='DETAILS'&&!detail.hidden){
+        detail.open=true;
+        var issue=detail.querySelector('[data-finding-tone="'+statusBadge.dataset.tone+'"]');
+        var first=issue||detail.querySelector('summary');if(first){first.focus();first.scrollIntoView({block:'center'});}
+      } else {tab.focus();}
+    });
+    var settingsUI=window.gambSettingsUI({root:root,config:config,request:request,task:task,isBusy:function(){return busy;},select:select,onActivationIssue:function(error){
+      activationIssue=error?{target:(error.data&&['url','delivery','convert'].includes(error.data.activation_target)?error.data.activation_target:'url'),message:error.message}:null;renderPublicationBadge();
+    },onBlockers:function(fields){
+      publicationFields=fields;renderPublicationBadge();
       var button=root.querySelector('[data-resolve-fields]');
       button.hidden=!fields.length;
       button.textContent=fields.length?'Resolver pendências ('+fields.length+')':'';
@@ -309,7 +352,7 @@
       list.replaceChildren();
       activity.files.forEach(function(file){var item=document.createElement('li');item.textContent=file;list.appendChild(item);});
     }
-    root.querySelectorAll('.gamb-run-export-btn').forEach(function(b){b.addEventListener('click',function(){if(!settingsUI.canExport())return;task('export','start-export',{type:root.querySelector('#gamb-quick-scope').value},function(d){settingsUI.setPluginState(d.plugin_state);updateActivity(d.update_activity);root.querySelector('#stat-last-time').textContent=d.exported_at;root.querySelector('#stat-last-scope').textContent=d.scope_label;root.querySelector('#stat-last-count').textContent=d.files_count;if(d.first_full_export_completed){root.querySelectorAll('#gamb-quick-scope option').forEach(function(o){o.disabled=false;});root.querySelector('[data-first-full-notice]').hidden=true;}var log=root.querySelector('#gamb-activity-log-box');log.replaceChildren();(d.messages||[]).forEach(function(e){var p=document.createElement('p');p.textContent=e.datetime+' - '+e.message;log.appendChild(p);});if(d.download_url){var a=document.createElement('a');a.href=d.download_url;a.className='button';a.textContent='Baixar pacote estático';root.querySelector('#gamb-latest-zip-wrap').replaceChildren(a);}return insightsUI.refresh(1);});});});
+    root.querySelectorAll('.gamb-run-export-btn').forEach(function(b){b.addEventListener('click',function(){if(!settingsUI.canExport())return;task('export','start-export',{type:root.querySelector('#gamb-quick-scope').value},function(d){if(activationIssue&&activationIssue.target==='convert'){activationIssue=null;renderPublicationBadge();}settingsUI.setPluginState(d.plugin_state);updateActivity(d.update_activity);root.querySelector('#stat-last-time').textContent=d.exported_at;root.querySelector('#stat-last-scope').textContent=d.scope_label;root.querySelector('#stat-last-count').textContent=d.files_count;if(d.first_full_export_completed){root.querySelectorAll('#gamb-quick-scope option').forEach(function(o){o.disabled=false;});root.querySelector('[data-first-full-notice]').hidden=true;}var log=root.querySelector('#gamb-activity-log-box');log.replaceChildren();(d.messages||[]).forEach(function(e){var p=document.createElement('p');p.textContent=e.datetime+' - '+e.message;log.appendChild(p);});if(d.download_url){var a=document.createElement('a');a.href=d.download_url;a.className='button';a.textContent='Baixar pacote estático';root.querySelector('#gamb-latest-zip-wrap').replaceChildren(a);}return insightsUI.refresh(1);});});});
     root.querySelectorAll('.gamb-create-backup-btn').forEach(function(b){b.addEventListener('click',function(){task('backup','backup',{type:b.dataset.backupType},backups);});});
     lock(true);render(local('Carregando painel','running','Consultando os estados registrados.',0));var count=0,saved;
     Promise.all([request('operation-status').then(function(s){saved=s;if(s.id&&!terminal(s))render(s);}),publication(),monitor(),insightsUI.refresh(1)].map(function(p){return p.then(function(){count++;if(!saved||!saved.id||terminal(saved))render(local('Carregando painel','running',count+'/4 consultas concluídas.',Math.floor(count/4*100)));});})).then(function(){if(saved&&saved.id){render(saved);if(!terminal(saved)){watch(saved.id);}else lock(false);}else{lock(false);render(local('Painel','success','Estados da publicação e do monitor carregados.',100));}}).catch(function(e){lock(false);fail(e,'Carregamento do painel');});

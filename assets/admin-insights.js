@@ -13,6 +13,7 @@
         var li=node('li'), heading=row.label||row.id||'Informação';
         if (selector === '[data-installation-checks]') {
           var tone = ['ok','warning','error'].indexOf(row.status) >= 0 ? row.status : 'info';
+          if(tone==='error'||tone==='warning'){li.dataset.findingTone=tone;li.tabIndex=-1;}
           var header = node('div', undefined, 'gamb-diagnostic-heading');
           header.appendChild(node('strong', row.category || 'Diagnóstico'));
           header.appendChild(node('span', heading, 'gamb-diagnostic-tag gamb-diagnostic-tag--' + tone));
@@ -36,7 +37,7 @@
       box.appendChild(node('h3',r.success?'Aprovada nos controles executados':'Pontos de atenção',r.success?'gamb-result-ok':'gamb-result-error'));
       box.appendChild(node('p',scope+' · '+time(r.checked_at)+' · Plugin '+r.version));
       box.appendChild(node('p',(r.documents||0)+' documento(s) final(is) examinado(s)'+(r.expected_documents?' de '+r.expected_documents+' esperado(s)':'')+'. Aprovação limitada ao escopo e aos controles abaixo.'));
-      (r.findings||[]).forEach(function(f){var issue=node('div',undefined,'gamb-callout'+(f.severity==='CRITICAL'?' gamb-result-error':''));issue.appendChild(node('strong',(f.severity==='CRITICAL'?'Impedimento':'Atenção')+' · '+(f.label||f.code)));issue.appendChild(node('p','Documento: '+f.source+' · '+f.code));if(f.file||f.html_line)issue.appendChild(node('p','Arquivo da conversão: '+(f.file||f.source)+(f.html_line?' · linha '+f.html_line+' do HTML da etapa':'')));
+      (r.findings||[]).forEach(function(f){var issue=node('div',undefined,'gamb-callout'+(f.severity==='CRITICAL'?' gamb-result-error':''));if(f.severity==='CRITICAL'||f.severity==='WARN'){issue.dataset.findingTone=f.severity==='CRITICAL'?'error':'warning';issue.tabIndex=-1;}issue.appendChild(node('strong',(f.severity==='CRITICAL'?'Impedimento':'Atenção')+' · '+(f.label||f.code)));issue.appendChild(node('p','Documento: '+f.source+' · '+f.code));if(f.file||f.html_line)issue.appendChild(node('p','Arquivo da conversão: '+(f.file||f.source)+(f.html_line?' · linha '+f.html_line+' do HTML da etapa':'')));
         if(f.file_line)issue.appendChild(node('p','Arquivo: '+(f.file||f.source)+' | linha '+f.file_line));
         if(f.php_file)issue.appendChild(node('p',(f.php_location||'Arquivo PHP')+': '+f.php_file+' · linha '+f.php_line));
         if(f.shortcode)issue.appendChild(node('p','Shortcode: ['+f.shortcode+']'));
